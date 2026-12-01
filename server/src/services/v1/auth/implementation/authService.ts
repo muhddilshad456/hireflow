@@ -373,7 +373,10 @@ export class AuthService implements IAuthService {
         password: "null",
         role: UserRole.USER,
       });
-      user = await this._userRepository.create(userData);
+      user = await this._userRepository.create({
+        ...userData,
+        isVerified: true,
+      });
     } else {
       this._logger.info({
         event: "GOOGLE_LOGIN",
