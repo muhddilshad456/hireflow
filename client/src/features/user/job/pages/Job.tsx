@@ -335,6 +335,7 @@ export default function Job() {
       console.log("result of job details fetch : ", result);
       setJob(result.data);
     } catch (error: any) {
+      toast.error(error?.response?.data?.message);
       console.log(error?.response?.data);
     }
   };
@@ -365,7 +366,7 @@ export default function Job() {
       toast.success("Job added to wishlist");
       getJob();
     } catch (error: any) {
-      toast.error(error?.response?.data);
+      toast.error(error?.response?.data?.message);
       console.log(error?.response?.data);
     }
   };

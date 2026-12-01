@@ -467,6 +467,7 @@ export function Profile() {
         setProfile(null);
       }
     } catch (error: any) {
+      toast.error(error?.response?.data?.message);
       console.log(error?.response);
     }
   };

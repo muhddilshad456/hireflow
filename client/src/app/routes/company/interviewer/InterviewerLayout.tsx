@@ -46,11 +46,13 @@ export function Header({ onMenu }: { onMenu: () => void }) {
     if (!user?.id) return;
     try {
       await logoutApi({ id: user?.id });
-      dispatch(logout());
-      toast.success("Logged out");
-      navigate("/company/login");
     } catch (error) {
       console.log(error);
+    } finally {
+      dispatch(logout());
+      setShowLogoutModal(false);
+      toast.success("Logged out");
+      navigate("/company/login");
     }
   };
 

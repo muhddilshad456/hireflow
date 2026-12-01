@@ -39,11 +39,13 @@ export const Header: React.FC = () => {
     }
     try {
       await logoutApi({ id: user?.id });
-      dispatch(logout());
-      toast.success("Logged out");
-      navigate("/login");
     } catch (error) {
       console.log(error);
+    } finally {
+      dispatch(logout());
+      setShowLogoutModal(false);
+      toast.success("Logged out");
+      navigate("/login");
     }
   };
 
