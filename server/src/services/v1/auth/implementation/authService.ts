@@ -381,6 +381,17 @@ export class AuthService implements IAuthService {
       });
     }
 
+    // CHECK BLOCKED STATUS
+    if (user?.isBlocked) {
+      this._logger.warn({
+        event: "GOOGLE_LOGIN_BLOCKED",
+        userId: user._id,
+        email: user.email,
+      });
+
+      throw new ForbiddenError("Your account has been blocked");
+    }
+
     const accessToken = genarateAccessToken({
       userId: user!._id!,
       role: user!.role!,

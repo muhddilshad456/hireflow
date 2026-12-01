@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import UserHeader from "../../../shared/components/UserHeader";
 import FormFieldInput from "../../../shared/components/FormFieldInput";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { loginApi } from "../../../shared/services/authService";
 import PrimaryButton from "../../../shared/components/FormButton";
 import { useAppDispatch } from "../../../../hooks/reduxHooks";
@@ -335,6 +335,19 @@ const Login = () => {
       console.error("login failed : ", error.response?.data);
     }
   };
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const error = searchParams.get("error");
+
+    if (error === "account_blocked") {
+      toast.error(
+        "Your account has been blocked. Please contact the administrator.",
+      );
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   return (
     <div

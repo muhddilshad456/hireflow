@@ -6,6 +6,7 @@ import { injectable, inject } from "inversify";
 import { TYPES } from "../../../../dependency-injection/types.js";
 import { ResponseHandler } from "../../../../utils/responseHandler";
 import { IAuthController } from "../interface/IAuthController.js";
+import { ForbiddenError } from "../../../../errors/forbidden.error.js";
 
 @injectable()
 export class AuthController implements IAuthController {
@@ -126,6 +127,11 @@ export class AuthController implements IAuthController {
         `${process.env.FRONTEND_URL}/google-success?token=${result.accessToken}`,
       );
     } catch (error) {
+      if (error instanceof ForbiddenError) {
+        return res.redirect(
+          `${process.env.FRONTEND_URL}/login?error=account_blocked`,
+        );
+      }
       next(error);
     }
   }
