@@ -52,7 +52,6 @@ export class ProfileService implements IProfileService {
       !!profile.summary?.trim() &&
       profile.skills.length > 0 &&
       !!profile.education?.length &&
-      profile.experience.length > 0 &&
       !!preference?.role?.trim() &&
       !!preference?.type &&
       !!preference?.location?.name?.trim() &&
