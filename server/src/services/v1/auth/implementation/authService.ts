@@ -237,7 +237,13 @@ export class AuthService implements IAuthService {
 
     await this._redisService.set(`otp:${email}`, hashedOtp, 120);
 
-    console.log(`otp : ${otp} send to ${email}`);
+    await this._emailService.sendOtpEmail(email, otp);
+
+    this._logger.info({
+      event: "OTP_SENT",
+      email: user.email,
+      otp,
+    });
   }
 
   // * refresh token
