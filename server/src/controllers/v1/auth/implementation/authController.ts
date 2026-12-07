@@ -7,6 +7,7 @@ import { TYPES } from "../../../../dependency-injection/types.js";
 import { ResponseHandler } from "../../../../utils/responseHandler";
 import { IAuthController } from "../interface/IAuthController.js";
 import { ForbiddenError } from "../../../../errors/forbidden.error.js";
+import { AUTH_MESSAGES } from "../../../../constants/messages/auth.js";
 
 @injectable()
 export class AuthController implements IAuthController {
@@ -128,9 +129,17 @@ export class AuthController implements IAuthController {
       );
     } catch (error) {
       if (error instanceof ForbiddenError) {
-        return res.redirect(
-          `${process.env.FRONTEND_URL}/login?error=account_blocked`,
-        );
+        if (error.message === AUTH_MESSAGES.GOOGLE_ACCOUNT_ALREADY_EXISTS) {
+          return res.redirect(
+            `${process.env.FRONTEND_URL}/login?error=auth_method_mismatch`,
+          );
+        }
+
+        if (error.message === AUTH_MESSAGES.GOOGLE_LOGIN_BLOCKED) {
+          return res.redirect(
+            `${process.env.FRONTEND_URL}/login?error=account_blocked`,
+          );
+        }
       }
       next(error);
     }

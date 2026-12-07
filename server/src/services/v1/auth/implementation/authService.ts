@@ -30,6 +30,7 @@ import { InvitationStatus } from "../../../../models/recruiter.invitation.model.
 import { INotificationService } from "../../notification/interface/INotificationService.js";
 import { ICompanyRepository } from "../../../../repositories/company/interface/ICompanyRepository.js";
 import { COMPANY_MESSAGES } from "../../../../constants/messages/company.js";
+import { AUTH_MESSAGES } from "../../../../constants/messages/auth.js";
 
 @injectable()
 export class AuthService implements IAuthService {
@@ -314,13 +315,12 @@ export class AuthService implements IAuthService {
   // * handle google callback
   async handleGoogleCallback(code: string): Promise<TokenPair> {
     this._logger.info({
-      event: "GOOGLE_LOGIN_STARTED",
-      message: "Google login process started",
+      event: AUTH_MESSAGES.GOOGLE_LOGIN_STARTED,
+      message: AUTH_MESSAGES.GOOGLE_LOGIN_STARTED,
     });
 
     const tokenResponse = await axios.post(
       "https://oauth2.googleapis.com/token",
-
       new URLSearchParams({
         code,
         client_id: process.env.GOOGLE_CLIENT_ID!,
@@ -348,57 +348,69 @@ export class AuthService implements IAuthService {
 
     const googleUser = userResponse.data;
 
-    if (!googleUser.email) {
+    if (!googleUser.email || !googleUser.verified_email) {
       this._logger.error({
-        event: "GOOGLE_EMAIL_MISSING",
-        message: "Google did not return email",
+        event: AUTH_MESSAGES.GOOGLE_EMAIL_NOT_VERIFIED,
+        message: AUTH_MESSAGES.GOOGLE_EMAIL_NOT_VERIFIED,
       });
-      throw new NotFoundError("Email not provided by Google");
+
+      throw new ForbiddenError(AUTH_MESSAGES.GOOGLE_EMAIL_NOT_VERIFIED);
     }
 
+    const email = googleUser.email.toLowerCase().trim();
+
     this._logger.info({
-      event: "GOOGLE_USER_FETCHED",
-      email: googleUser.email,
+      event: AUTH_MESSAGES.GOOGLE_USER_FETCHED,
+      email,
     });
 
-    const existingUser = await this._userRepository.findByEmail(
-      googleUser.email,
-    );
+    const existingUser = await this._userRepository.findByEmail(email);
 
     let user = existingUser;
 
-    if (!existingUser) {
+    if (existingUser) {
+      if (existingUser.authProvider === "local") {
+        this._logger.warn({
+          event: AUTH_MESSAGES.GOOGLE_ACCOUNT_ALREADY_EXISTS,
+          email,
+        });
+
+        throw new ForbiddenError(AUTH_MESSAGES.GOOGLE_ACCOUNT_ALREADY_EXISTS);
+      }
+
       this._logger.info({
-        event: "GOOGLE_SIGNUP",
-        email: googleUser.email,
+        event: AUTH_MESSAGES.GOOGLE_LOGIN,
+        email,
+      });
+    } else {
+      this._logger.info({
+        event: AUTH_MESSAGES.GOOGLE_SIGNUP,
+        email,
       });
 
       const userData = AuthMapper.toUserEntity({
         name: googleUser.name,
-        email: googleUser.email,
+        email,
         password: "null",
         role: UserRole.USER,
       });
+
       user = await this._userRepository.create({
         ...userData,
         isVerified: true,
-      });
-    } else {
-      this._logger.info({
-        event: "GOOGLE_LOGIN",
-        email: googleUser.email,
+        authProvider: "google",
       });
     }
 
-    // CHECK BLOCKED STATUS
+    // Check blocked status
     if (user?.isBlocked) {
       this._logger.warn({
-        event: "GOOGLE_LOGIN_BLOCKED",
+        event: AUTH_MESSAGES.GOOGLE_LOGIN_BLOCKED,
         userId: user._id,
         email: user.email,
       });
 
-      throw new ForbiddenError("Your account has been blocked");
+      throw new ForbiddenError(AUTH_MESSAGES.GOOGLE_LOGIN_BLOCKED);
     }
 
     const accessToken = genarateAccessToken({
@@ -410,10 +422,12 @@ export class AuthService implements IAuthService {
       userId: user!._id,
     });
 
-    await this._userRepository.update(user!._id.toString(), { refreshToken });
+    await this._userRepository.update(user!._id.toString(), {
+      refreshToken,
+    });
 
     this._logger.info({
-      event: "GOOGLE_LOGIN_SUCCESS",
+      event: AUTH_MESSAGES.GOOGLE_LOGIN_SUCCESS,
       userId: user!._id,
     });
 
@@ -422,6 +436,7 @@ export class AuthService implements IAuthService {
       refreshToken,
     };
   }
+
   //* accept invite
   async acceptInvite(
     id: string,

@@ -346,6 +346,11 @@ const Login = () => {
         "Your account has been blocked. Please contact the administrator.",
       );
       setSearchParams({}, { replace: true });
+    } else if (error === "auth_method_mismatch") {
+      toast.error(
+        "An account with this email already exists. Please login using your email and password.",
+      );
+      setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
 

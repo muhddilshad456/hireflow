@@ -5,6 +5,18 @@ export const AUTH_MESSAGES = {
   UNAUTHORIZED: "Unauthorized access",
   TOKEN_EXPIRED: "Session expired, please login again",
 
+  // Google authentication
+  GOOGLE_LOGIN_STARTED: "Google login process started",
+  GOOGLE_EMAIL_MISSING: "Email not provided by Google",
+  GOOGLE_EMAIL_NOT_VERIFIED: "Google email is not verified",
+  GOOGLE_ACCOUNT_ALREADY_EXISTS:
+    "An account with this email already exists. Please login using your email and password.",
+  GOOGLE_LOGIN_BLOCKED: "Your account has been blocked",
+  GOOGLE_LOGIN_SUCCESS: "Google login successful",
+  GOOGLE_USER_FETCHED: "Google user fetched.",
+  GOOGLE_SIGNUP: "Google signup",
+  GOOGLE_LOGIN: "Google login",
+
   // Password change
   PASSWORD_CHANGE_SUCCESS: "Password changed successfully",
   PASSWORD_CHANGE_FAILED: "Failed to change password",
