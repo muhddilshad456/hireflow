@@ -58,11 +58,9 @@ export class NotificationService implements INotificationService {
 
       const result = await messaging.sendEachForMulticast({
         tokens,
-        notification: {
+        data: {
           title: payload.title,
           body: payload.message,
-        },
-        data: {
           link: payload.link ?? "",
           type: payload.type,
         },
