@@ -18,6 +18,7 @@ import { IMessage } from "../../../../../models/chat/message";
 import { MessageEntity } from "../../../../../interfaces/chat/message";
 import { IChatEventPublisher } from "../../../../../events/chat/interface/IChatEventPublisher";
 import { UnreadUpdatePayload } from "../../../../../interfaces/chat/conversation";
+import { INotificationService } from "../../../notification/interface/INotificationService";
 
 @injectable()
 export class MessageService implements IMessageService {
@@ -26,6 +27,8 @@ export class MessageService implements IMessageService {
     private _messageRepository: IMessageRepository,
     @inject(TYPES.ConversationRepository)
     private _conversationRepository: IConversationRepository,
+    @inject(TYPES.NotificationService)
+    private _notificationService: INotificationService,
     @inject(TYPES.ChatEventPublisher)
     private _eventPublisher: IChatEventPublisher,
     @inject(TYPES.CloudinaryService)
@@ -148,6 +151,12 @@ export class MessageService implements IMessageService {
       conversationId: params.conversationId,
       senderId: params.senderId,
       messageId: message._id,
+    });
+
+    await this._notificationService.notify(recipientId.toString(), {
+      type: "NEW MESSAGE",
+      title: "New message",
+      message: `You have a new message.`,
     });
 
     return message;

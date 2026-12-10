@@ -4,6 +4,8 @@ import { TYPES } from "../../../../dependency-injection/types";
 import { IUserService } from "../../../../services/v1/user/interface/IUserService";
 import { ResponseHandler } from "../../../../utils/responseHandler";
 import { IUserController } from "../interface/IUserController";
+import { AuthRequest } from "../../../../middlewares/auth.middleware";
+import { USER_MESSAGES } from "../../../../constants/messages/user";
 
 @injectable()
 export class UserController implements IUserController {
@@ -44,6 +46,23 @@ export class UserController implements IUserController {
       console.log();
       await this._userService.updateStatus(id, status);
       ResponseHandler.success(res, "Status updated successfully");
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* register fcm token
+  async registerFcmToken(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const userId = req.user?.userId;
+      const { token } = req.body;
+
+      await this._userService.registerFcmToken(userId, token);
+
+      ResponseHandler.success(res, USER_MESSAGES.FCM_TOKEN_REGISTERED);
     } catch (error) {
       next(error);
     }

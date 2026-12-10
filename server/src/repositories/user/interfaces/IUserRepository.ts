@@ -40,4 +40,7 @@ export interface IUserRepository extends IBaseRepository<IUser> {
     role: UserRole,
     companyId: string,
   ): Promise<GetAllCompanyMembersResult>;
+  addFcmToken(userId: string, token: string): Promise<void>;
+  getFcmTokens(userId: string): Promise<string[]>;
+  removeFcmToken(userId: string, token: string): Promise<void>;
 }

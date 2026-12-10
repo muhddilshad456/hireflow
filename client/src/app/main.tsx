@@ -8,6 +8,7 @@ import { persistor, store } from "../redux/store/store.ts";
 import { PersistGate } from "redux-persist/integration/react";
 import { SocketProvider } from "../context/SocketContext.tsx";
 import { NotificationProvider } from "../context/NotificationContext.tsx";
+import { FCMProvider } from "../context/FCMContext.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -15,9 +16,11 @@ createRoot(document.getElementById("root")!).render(
       <PersistGate loading={null} persistor={persistor}>
         <BrowserRouter>
           <SocketProvider>
-            <NotificationProvider>
-              <App />
-            </NotificationProvider>
+            <FCMProvider>
+              <NotificationProvider>
+                <App />
+              </NotificationProvider>
+            </FCMProvider>
           </SocketProvider>
         </BrowserRouter>
       </PersistGate>

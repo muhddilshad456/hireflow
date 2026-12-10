@@ -20,6 +20,7 @@ import {
 import { useAppDispatch, useAppSelector } from "../../../../hooks/reduxHooks";
 import { logout } from "../../../../redux/slice/authSlice";
 import LocationInput from "../../../shared/components/LocationInput";
+import { useFCM } from "../../../../context/FCMContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -308,8 +309,6 @@ function PlusBtn({ onClick }: { onClick: () => void }) {
   );
 }
 
-// ─── Label/Value display row ──────────────────────────────────────────────────
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export function Profile() {
   const [user, setUser] = useState<User | null>(null);
@@ -423,6 +422,28 @@ export function Profile() {
   const [basicProfileError, setBasicProfileError] = useState<string | null>(
     null,
   );
+  const { enableNotifications } = useFCM();
+  const [enablingNotifications, setEnablingNotifications] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    Notification.permission === "granted",
+  );
+
+  const handleEnableNotifications = async () => {
+    try {
+      setEnablingNotifications(true);
+
+      const token = await enableNotifications();
+
+      if (token) {
+        setNotificationsEnabled(true);
+        toast.success("Notifications enabled successfully!");
+      } else {
+        toast.error("Unable to enable notifications.");
+      }
+    } finally {
+      setEnablingNotifications(false);
+    }
+  };
 
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -1183,6 +1204,36 @@ export function Profile() {
                     Edit Profile
                   </button>
                 </div>
+              </div>
+            </SectionCard>
+
+            {/* Notification Preferences */}
+            <SectionCard>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-bold text-gray-800">
+                    Notification Preferences
+                  </h2>
+
+                  <p className="text-sm text-gray-500 mt-1">
+                    Receive updates about applications, interviews and job
+                    activities.
+                  </p>
+                </div>
+
+                <button
+                  onClick={handleEnableNotifications}
+                  disabled={notificationsEnabled || enablingNotifications}
+                  className="text-xs bg-orange-500 hover:bg-orange-600
+  disabled:opacity-50 text-white font-semibold
+  px-3 py-2 rounded-full transition-colors shrink-0"
+                >
+                  {enablingNotifications
+                    ? "Enabling..."
+                    : notificationsEnabled
+                      ? "Enabled"
+                      : "Enable"}
+                </button>
               </div>
             </SectionCard>
 

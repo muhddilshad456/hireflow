@@ -7,6 +7,6 @@ export interface IUserService {
     search: string,
     status: string,
   ): Promise<GetAllUsersResponse>;
-
   updateStatus(id: string, status: string): Promise<void>;
+  registerFcmToken(userId: string | undefined, token: unknown): Promise<void>;
 }

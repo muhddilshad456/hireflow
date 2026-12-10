@@ -160,4 +160,22 @@ export class UserRepository
       totalCount: totalMembers,
     };
   }
+  //* add fcm token
+  async addFcmToken(userId: string, token: string): Promise<void> {
+    await UserModel.findByIdAndUpdate(userId, {
+      $addToSet: { fcmTokens: token },
+    });
+  }
+  //* get tokens
+  async getFcmTokens(userId: string): Promise<string[]> {
+    const user = await UserModel.findById(userId).select("fcmTokens");
+
+    return user?.fcmTokens ?? [];
+  }
+  //* remove token
+  async removeFcmToken(userId: string, token: string): Promise<void> {
+    await UserModel.findByIdAndUpdate(userId, {
+      $pull: { fcmTokens: token },
+    });
+  }
 }

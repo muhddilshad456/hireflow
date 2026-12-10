@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { getMyAdminProfile } from "../services/AdminProfileService";
 import { changePasswordApi } from "../../../shared/services/authService";
 import { changeBasicInfo } from "../../../user/profile/services/profileService";
+import { useFCM } from "../../../../context/FCMContext";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                                */
@@ -326,6 +327,34 @@ export default function AdminProfilePage() {
   const [basicInfoOpen, setBasicInfoOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
+  const { enableNotifications } = useFCM();
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    Notification.permission === "granted",
+  );
+
+  const [enablingNotifications, setEnablingNotifications] = useState(false);
+
+  const handleEnableNotifications = async () => {
+    try {
+      setEnablingNotifications(true);
+
+      const token = await enableNotifications();
+
+      if (token) {
+        setNotificationsEnabled(true);
+        toast.success("Notifications enabled successfully!");
+      } else {
+        toast.error("Unable to enable notifications.");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to enable notifications.");
+    } finally {
+      setEnablingNotifications(false);
+    }
+  };
+
   const loadProfile = useCallback(async () => {
     try {
       setError(null);
@@ -402,6 +431,34 @@ export default function AdminProfilePage() {
               onClick={() => setPasswordOpen(true)}
             >
               Change password
+            </PillButton>
+          </div>
+        </div>
+      </div>
+      {/* ---- Notification Preferences ---- */}
+      <div className="mx-auto mt-6 max-w-3xl px-4 sm:px-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-gray-900">
+                Notification Preferences
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Receive important updates and notifications about your admin
+                activities.
+              </p>
+            </div>
+
+            <PillButton
+              variant={notificationsEnabled ? "secondary" : "primary"}
+              onClick={handleEnableNotifications}
+              disabled={notificationsEnabled || enablingNotifications}
+            >
+              {enablingNotifications
+                ? "Enabling..."
+                : notificationsEnabled
+                  ? "Enabled"
+                  : "Enable Notifications"}
             </PillButton>
           </div>
         </div>

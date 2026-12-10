@@ -15,6 +15,7 @@ export interface IUser extends Document {
   emailLinkToken: string | null;
   emailLinkTokenExpiry: Date | null;
   refreshToken: string;
+  fcmTokens: string[];
   pendingEmail?: string | null;
   emailChangeToken?: string | null;
   emailChangeTokenExpiry?: Date | null;
@@ -60,6 +61,10 @@ const userSchema = new Schema<IUser>(
     },
     refreshToken: {
       type: String,
+    },
+    fcmTokens: {
+      type: [String],
+      default: [],
     },
     pendingEmail: {
       type: String,

@@ -21,6 +21,9 @@ import {
 } from "../../../../interfaces/notification/notification";
 import { INotification } from "../../../../models/notification/notification.model";
 import { getIO } from "../../../../socket/Socketserver";
+import { IUserRepository } from "../../../../repositories/user/interfaces/IUserRepository";
+import { getMessaging } from "firebase-admin/messaging";
+import firebaseAdmin from "../../../../config/firebase";
 
 const toDTO = (n: INotification): NotificationDTO => ({
   _id: n._id.toString(),
@@ -37,8 +40,72 @@ export class NotificationService implements INotificationService {
   constructor(
     @inject(TYPES.NotificationRepository)
     private _notificationRepository: INotificationRepository,
+    @inject(TYPES.UserRepository)
+    private _userRepository: IUserRepository,
     @inject(TYPES.Logger) private _logger: Logger,
   ) {}
+
+  private async sendPushNotification(
+    userId: string,
+    payload: NotifyPayload,
+  ): Promise<void> {
+    try {
+      const tokens = await this._userRepository.getFcmTokens(userId);
+
+      if (!tokens.length) return;
+
+      const messaging = getMessaging(firebaseAdmin);
+
+      const result = await messaging.sendEachForMulticast({
+        tokens,
+        notification: {
+          title: payload.title,
+          body: payload.message,
+        },
+        data: {
+          link: payload.link ?? "",
+          type: payload.type,
+        },
+      });
+
+      // Find invalid FCM tokens
+      const invalidTokens: string[] = [];
+
+      result.responses.forEach((response, index) => {
+        if (
+          !response.success &&
+          (response.error?.code ===
+            "messaging/registration-token-not-registered" ||
+            response.error?.code === "messaging/invalid-registration-token")
+        ) {
+          invalidTokens.push(tokens[index]);
+        }
+      });
+
+      // Remove invalid tokens from MongoDB
+      if (invalidTokens.length) {
+        await Promise.all(
+          invalidTokens.map((token) =>
+            this._userRepository.removeFcmToken(userId, token),
+          ),
+        );
+      }
+
+      this._logger.info({
+        event: "FCM_NOTIFICATION_SENT",
+        userId,
+        successCount: result.successCount,
+        failureCount: result.failureCount,
+        removedInvalidTokens: invalidTokens.length,
+      });
+    } catch (error) {
+      this._logger.error({
+        event: "FCM_NOTIFICATION_FAILED",
+        userId,
+        error: error instanceof Error ? error.message : error,
+      });
+    }
+  }
 
   async notify(userId: string, payload: NotifyPayload): Promise<void> {
     try {
@@ -49,6 +116,8 @@ export class NotificationService implements INotificationService {
 
       // Live push; if the user is offline they'll see it next time they load
       getIO()?.to(userRoom(userId)).emit(NOTIFICATION_EVENTS.NEW, toDTO(saved));
+
+      await this.sendPushNotification(userId, payload);
     } catch (error) {
       // A failed notification must never fail the action that triggered it
       this._logger.error({

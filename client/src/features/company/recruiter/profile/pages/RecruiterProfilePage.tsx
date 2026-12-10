@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { changeBasicInfo } from "../../../../user/profile/services/profileService";
 import { changePasswordApi } from "../../../../shared/services/authService";
 import { getMyRecruiterProfile } from "../services/RecruiterProfileService";
+import { useFCM } from "../../../../../context/FCMContext";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                                */
@@ -325,6 +326,33 @@ export default function RecruiterProfilePage() {
 
   const [basicInfoOpen, setBasicInfoOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const { enableNotifications } = useFCM();
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    Notification.permission === "granted",
+  );
+
+  const [enablingNotifications, setEnablingNotifications] = useState(false);
+
+  const handleEnableNotifications = async () => {
+    try {
+      setEnablingNotifications(true);
+
+      const token = await enableNotifications();
+
+      if (token) {
+        setNotificationsEnabled(true);
+        toast.success("Notifications enabled successfully!");
+      } else {
+        toast.error("Unable to enable notifications.");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to enable notifications.");
+    } finally {
+      setEnablingNotifications(false);
+    }
+  };
 
   const loadProfile = useCallback(async () => {
     try {
@@ -410,6 +438,33 @@ export default function RecruiterProfilePage() {
               Change password
             </PillButton>
           </div>
+        </div>
+      </div>
+
+      {/* ---- Notification Preferences ---- */}
+      <div className="mx-auto mt-6 max-w-3xl rounded-2xl border border-gray-100 bg-white p-6">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-semibold text-gray-900">
+              Notification Preferences
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Receive updates about interviews, applications and other
+              activities.
+            </p>
+          </div>
+
+          <PillButton
+            variant={notificationsEnabled ? "secondary" : "primary"}
+            onClick={handleEnableNotifications}
+            disabled={notificationsEnabled || enablingNotifications}
+          >
+            {enablingNotifications
+              ? "Enabling..."
+              : notificationsEnabled
+                ? "Enabled"
+                : "Enable"}
+          </PillButton>
         </div>
       </div>
 

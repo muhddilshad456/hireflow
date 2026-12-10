@@ -17,6 +17,7 @@ import {
   type SubscriptionStatusData,
 } from "../../../shared/servicces/SubscriptionServices";
 import CurrentPlanCard from "../components/PlanCard";
+import { useFCM } from "../../../../../context/FCMContext";
 
 type VerificationStatus = "approved" | "pending" | "rejected" | "not_submitted";
 
@@ -77,6 +78,34 @@ export default function ProfilePage() {
     useState<SubscriptionStatusData | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planErr, setPlanErr] = useState(false);
+
+  const { enableNotifications } = useFCM();
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    Notification.permission === "granted",
+  );
+
+  const [enablingNotifications, setEnablingNotifications] = useState(false);
+
+  const handleEnableNotifications = async () => {
+    try {
+      setEnablingNotifications(true);
+
+      const token = await enableNotifications();
+
+      if (token) {
+        setNotificationsEnabled(true);
+        toast.success("Notifications enabled successfully!");
+      } else {
+        toast.error("Unable to enable notifications.");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to enable notifications.");
+    } finally {
+      setEnablingNotifications(false);
+    }
+  };
 
   const {
     register,
@@ -493,6 +522,40 @@ export default function ProfilePage() {
             onUpgrade={() => setSubConfrimOpen(true)}
             onRetry={() => setSubConfrimOpen(true)}
           />
+        </div>
+      </div>
+
+      {/* Notification Preferences */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 mb-6">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-gray-900">
+                Notification Preferences
+              </h3>
+
+              <p className="text-sm text-gray-500 mt-1">
+                Receive updates about company activities, jobs, subscriptions
+                and other important notifications.
+              </p>
+            </div>
+
+            <button
+              onClick={handleEnableNotifications}
+              disabled={notificationsEnabled || enablingNotifications}
+              className={`text-sm font-medium px-4 py-2 rounded-lg transition ${
+                notificationsEnabled
+                  ? "bg-gray-100 text-gray-500 cursor-not-allowed"
+                  : "bg-green-500 text-white hover:bg-green-600"
+              }`}
+            >
+              {enablingNotifications
+                ? "Enabling..."
+                : notificationsEnabled
+                  ? "Enabled"
+                  : "Enable Notifications"}
+            </button>
+          </div>
         </div>
       </div>
 

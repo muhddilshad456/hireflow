@@ -14,3 +14,6 @@ build/
 
 # OS files
 .DS_Store
+
+# Firebase credentials
+server/config/hireflow-development-firebase-adminsdk-fbsvc-ae75633f03.json
