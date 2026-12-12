@@ -26,11 +26,26 @@ const INITIAL_FORM: FormState = {
 
 function validate(form: FormState): FormErrors {
   const errors: FormErrors = {};
-  if (!EMAIL_REGEX.test(form.email)) errors.email = "Enter a valid email";
-  if (form.password.length < 8) errors.password = "At least 8 characters";
+
+  if (!EMAIL_REGEX.test(form.email)) {
+    errors.email = "Enter a valid email";
+  }
+
+  if (form.password.length < 8) {
+    errors.password = "Password must be at least 8 characters";
+  } else if (!/[A-Z]/.test(form.password)) {
+    errors.password = "Password must contain at least one uppercase letter";
+  } else if (!/[a-z]/.test(form.password)) {
+    errors.password = "Password must contain at least one lowercase letter";
+  } else if (!/[0-9]/.test(form.password)) {
+    errors.password = "Password must contain at least one number";
+  } else if (!/[@$!%*?&]/.test(form.password)) {
+    errors.password =
+      "Password must contain at least one special character (@$!%*?&)";
+  }
+
   return errors;
 }
-
 export default function Login() {
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<FormErrors>({});

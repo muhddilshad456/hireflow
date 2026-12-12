@@ -5,6 +5,7 @@ import type {
   InterviewStatus,
 } from "../../../../../types/interview/interview";
 import { getMyInterviews } from "../services/interviewServices";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 const LIMIT = 8;
 const DEBOUNCE_MS = 400;
@@ -78,6 +79,9 @@ export function InterviewsPage() {
   const [interviews, setInterviews] = useState<InterviewListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refetch = () => setRefreshKey((prev) => prev + 1);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), DEBOUNCE_MS);
@@ -110,7 +114,7 @@ export function InterviewsPage() {
 
   useEffect(() => {
     getInterviews();
-  }, [debouncedSearch, status, page]);
+  }, [debouncedSearch, status, page, refreshKey]);
 
   return (
     <div className="p-4 sm:p-6">
@@ -142,6 +146,11 @@ export function InterviewsPage() {
             </option>
           ))}
         </select>
+        <RefreshButton
+          onRefresh={refetch}
+          loading={loading}
+          variant="emerald"
+        />
       </div>
 
       {/* Table */}

@@ -201,10 +201,35 @@ function SignupForm({
 
 function validate(form: FormState): FormErrors {
   const errors: FormErrors = {};
-  if (form.name.length <= 0) errors.name = "Enter a valid name";
-  if (!EMAIL_REGEX.test(form.email)) errors.email = "Enter a valid email";
-  if (form.password.length < 8) errors.password = "At least 8 characters";
-  if (form.confirm !== form.password) errors.confirm = "Passwords don't match";
+
+  if (!form.name.trim()) {
+    errors.name = "Enter a valid name";
+  }
+
+  if (!EMAIL_REGEX.test(form.email)) {
+    errors.email = "Enter a valid email";
+  }
+
+  const password = form.password;
+
+  if (password.length < 8) {
+    errors.password = "Password must be at least 8 characters";
+  } else if (!/[A-Z]/.test(password)) {
+    errors.password = "Password must contain at least one uppercase letter";
+  } else if (!/[a-z]/.test(password)) {
+    errors.password = "Password must contain at least one lowercase letter";
+  } else if (!/[0-9]/.test(password)) {
+    errors.password = "Password must contain at least one number";
+  } else if (!/[^A-Za-z0-9]/.test(password)) {
+    errors.password = "Password must contain at least one special character";
+  }
+
+  if (!form.confirm) {
+    errors.confirm = "Please confirm your password";
+  } else if (form.confirm !== password) {
+    errors.confirm = "Passwords do not match";
+  }
+
   return errors;
 }
 

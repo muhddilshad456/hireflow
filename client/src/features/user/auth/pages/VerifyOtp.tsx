@@ -250,7 +250,7 @@ const VerifyOtp = () => {
                 <SuccessState />
               ) : (
                 <OtpForm
-                  email="user@gmail.com"
+                  email={email}
                   onVerify={handleVerify}
                   onResend={handleResend}
                   onChangeEmail={handleChangeEmail}

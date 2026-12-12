@@ -68,4 +68,44 @@ export class EmailService implements IEmailService {
 
     await this.sendEmail(email, subject, html);
   }
+  async sendCompanyApprovalEmail(
+    email: string,
+    companyName: string,
+  ): Promise<void> {
+    const subject = "Your Company Verification Has Been Approved!";
+
+    const html = `
+    <h2>Congratulations!</h2>
+    <p>Your company <strong>${companyName}</strong> has been successfully verified.</p>
+    <p>Your company account is now approved. You can access your dashboard and start using HireFlow.</p>
+    <a href="${process.env.FRONTEND_URL}/dashboard">Go to Dashboard</a>
+    <p>Thank you for choosing HireFlow!</p>
+  `;
+
+    await this.sendEmail(email, subject, html);
+  }
+
+  async sendCompanyRejectionEmail(
+    email: string,
+    companyName: string,
+    reason: string,
+  ): Promise<void> {
+    const subject = "Company Verification Request Rejected";
+
+    const html = `
+    <h2>Company Verification Rejected</h2>
+    <p>Your verification request for <strong>${companyName}</strong> has been rejected.</p>
+
+    <h3>Reason for rejection:</h3>
+    <p>${reason}</p>
+
+    <p>Please review the reason and submit a new verification request.</p>
+
+    <a href="${process.env.FRONTEND_URL}/dashboard">Go to Dashboard</a>
+
+    <p>Thank you,<br/>HireFlow Team</p>
+  `;
+
+    await this.sendEmail(email, subject, html);
+  }
 }

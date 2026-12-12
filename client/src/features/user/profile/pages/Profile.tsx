@@ -21,6 +21,26 @@ import { useAppDispatch, useAppSelector } from "../../../../hooks/reduxHooks";
 import { logout } from "../../../../redux/slice/authSlice";
 import LocationInput from "../../../shared/components/LocationInput";
 import { useFCM } from "../../../../context/FCMContext";
+import {
+  hasErrors,
+  validateName,
+  validateEmail,
+  validatePassword,
+  validatePhone,
+  validateSummary,
+  validateSkill,
+  validateLocation,
+  validateResumeTitle,
+  validateEducation,
+  validateExperience,
+  validateJobPreference,
+  validateCoverLetter,
+  validateImageFile,
+  validateResumeFile,
+  IMAGE_MAX_MB,
+  RESUME_MAX_MB,
+  type FieldErrors,
+} from "../../../shared/utils/profileValidators";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -128,30 +148,38 @@ export interface Profile {
   profileCompleted: boolean;
 }
 
-export const validateName = (name: string): string | null => {
-  const trimmedName = name.trim();
+const inputCls =
+  "w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400";
 
-  if (!trimmedName) {
-    return "Name is required";
-  }
-
-  if (trimmedName.length < 2) {
-    return "Name must contain at least 2 characters";
-  }
-
-  if (trimmedName.length > 50) {
-    return "Name cannot exceed 50 characters";
-  }
-
-  const nameRegex =
-    /^[\p{L}\p{M}][\p{L}\p{M}0-9]*(?:[ _'-][\p{L}\p{M}0-9]+)*$/u;
-
-  if (!nameRegex.test(trimmedName)) {
-    return "Please enter a valid name";
-  }
-
-  return null;
+const emptyJP: Omit<JobPreference, "id"> = {
+  role: "",
+  type: "FULL_TIME",
+  location: { name: "", latitude: null, longitude: null },
+  workMode: "ONSITE",
+  expectedSalary: 0,
 };
+
+const SKILL_SUGGESTIONS = [
+  "JavaScript",
+  "TypeScript",
+  "React",
+  "Node.js",
+  "Express",
+  "MongoDB",
+  "SQL",
+  "Python",
+  "Java",
+  "HTML",
+  "CSS",
+  "Tailwind CSS",
+  "Git",
+  "Docker",
+  "REST APIs",
+  "Redux",
+  "Communication",
+  "Problem Solving",
+  "Teamwork",
+];
 
 // ─── Shared UI ────────────────────────────────────────────────────────────────
 function Modal({
@@ -215,6 +243,27 @@ function ConfirmModal({
       </div>
     </div>
   );
+}
+
+function Label({
+  children,
+  required,
+}: {
+  children: React.ReactNode;
+  required?: boolean;
+}) {
+  return (
+    <label className="text-xs font-semibold text-gray-500 block mb-1">
+      {children}
+      {required && <span className="text-red-500 ml-0.5">*</span>}
+    </label>
+  );
+}
+
+function FieldError({ message }: { message?: string }) {
+  return message ? (
+    <p className="text-red-500 text-xs mt-1">{message}</p>
+  ) : null;
 }
 
 function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
@@ -314,6 +363,9 @@ export function Profile() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
 
+  // Shared field errors for all modal forms
+  const [errors, setErrors] = useState<FieldErrors>({});
+
   // Edit profile
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [tempProfile, setTempProfile] = useState<TempProfile>({
@@ -321,7 +373,6 @@ export function Profile() {
     file: null,
     preview: "",
   });
-
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   // Summary
@@ -342,7 +393,9 @@ export function Profile() {
 
   // Skills
   const [addSkillOpen, setAddSkillOpen] = useState(false);
-  const [tempSkill, setTempSkill] = useState("");
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [skillSearch, setSkillSearch] = useState("");
+  const [savingSkills, setSavingSkills] = useState(false);
 
   // Education
   const [addEduOpen, setAddEduOpen] = useState(false);
@@ -357,18 +410,7 @@ export function Profile() {
 
   // Job Preferences
   const [editJPOpen, setEditJPOpen] = useState(false);
-  const [deleteJPId, setDeleteJPId] = useState<string | null>(null);
-  const [tempJP, setTempJP] = useState<Omit<JobPreference, "id">>({
-    role: "",
-    type: "FULL_TIME",
-    location: {
-      name: "",
-      latitude: null,
-      longitude: null,
-    },
-    workMode: "ONSITE",
-    expectedSalary: 0,
-  });
+  const [tempJP, setTempJP] = useState<Omit<JobPreference, "id">>(emptyJP);
 
   // Experience
   const [addExpOpen, setAddExpOpen] = useState(false);
@@ -418,22 +460,22 @@ export function Profile() {
   const [previewResume, setPreviewResume] = useState<
     Profile["resumes"][number] | null
   >(null);
-  // error
   const [basicProfileError, setBasicProfileError] = useState<string | null>(
     null,
   );
+
+  // Notifications
   const { enableNotifications } = useFCM();
   const [enablingNotifications, setEnablingNotifications] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(
-    Notification.permission === "granted",
+    typeof Notification !== "undefined" &&
+      Notification.permission === "granted",
   );
 
   const handleEnableNotifications = async () => {
     try {
       setEnablingNotifications(true);
-
       const token = await enableNotifications();
-
       if (token) {
         setNotificationsEnabled(true);
         toast.success("Notifications enabled successfully!");
@@ -445,6 +487,22 @@ export function Profile() {
     }
   };
 
+  const toggleSkill = (s: string) =>
+    setSelectedSkills((prev) =>
+      prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
+    );
+
+  const addCustomSkill = () => {
+    const err = validateSkill(skillSearch, [
+      ...(profile?.skills ?? []),
+      ...selectedSkills,
+    ]);
+    if (err) return setErrors({ skill: err });
+    setErrors({});
+    setSelectedSkills((prev) => [...prev, skillSearch.trim()]);
+    setSkillSearch("");
+  };
+
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const userId = useAppSelector((state) => state.auth.user?.id);
@@ -452,7 +510,6 @@ export function Profile() {
   const getProfile = async () => {
     try {
       const result = await fetchProfile();
-      console.log("result for fetch user profile : ", result);
       setUser({
         id: result?.data?.user?.id,
         name: result?.data?.user?.name,
@@ -463,23 +520,20 @@ export function Profile() {
       if (profileData) {
         setProfile({
           ...profileData,
-
-          experience: profileData?.experience?.map((exp: any) => ({
+          skills: profileData?.skills ?? [],
+          experience: (profileData?.experience ?? []).map((exp: any) => ({
             ...exp,
             id: exp._id,
           })),
-
-          education: profileData?.education?.map((edu: any) => ({
+          education: (profileData?.education ?? []).map((edu: any) => ({
             ...edu,
             id: edu._id,
           })),
-
-          resumes: profileData?.resumes?.map((res: any) => ({
+          resumes: (profileData?.resumes ?? []).map((res: any) => ({
             ...res,
             id: res._id,
           })),
-
-          coverLetters: profileData?.coverLetters?.map((cl: any) => ({
+          coverLetters: (profileData?.coverLetters ?? []).map((cl: any) => ({
             ...cl,
             id: cl._id,
           })),
@@ -497,41 +551,40 @@ export function Profile() {
     getProfile();
   }, []);
 
-  // change email
-
+  // ── Change email ──
   const handleChangeEmail = async () => {
-    if (!tempEmail.trim()) return setEmailError("Please enter a new email.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tempEmail))
-      return setEmailError("Please enter a valid email address.");
-    if (tempEmail !== tempEmailConfirm)
+    const err = validateEmail(tempEmail, user?.email);
+    if (err) return setEmailError(err);
+    if (tempEmail.trim() !== tempEmailConfirm.trim())
       return setEmailError("Emails do not match.");
 
     try {
-      console.log("temp email : ", tempEmail);
-      const result = await changeEmail({ newEmail: tempEmail });
-      console.log(result);
+      await changeEmail({ newEmail: tempEmail.trim() });
       setChangeEmailOpen(false);
-      navigate("/verify-email", { state: { email: tempEmail } });
+      navigate("/verify-email", { state: { email: tempEmail.trim() } });
     } catch (error: any) {
       console.log(error);
+      toast.error(error?.response?.data?.message ?? "Unable to change email.");
     }
   };
 
-  // change password
-
+  // ── Change password ──
   const handleChangePassword = async () => {
     if (!tempCurrentPassword)
       return setPasswordError("Please enter your current password.");
-    if (tempNewPassword.length < 8)
-      return setPasswordError("New password must be at least 8 characters.");
+    const err = validatePassword(tempNewPassword);
+    if (err) return setPasswordError(err);
+    if (tempNewPassword === tempCurrentPassword)
+      return setPasswordError(
+        "New password must be different from the current one.",
+      );
     if (tempNewPassword !== tempConfirmPassword)
       return setPasswordError("Passwords do not match.");
     try {
-      const result = await changePasswordApi({
+      await changePasswordApi({
         currentPassword: tempCurrentPassword,
         newPassword: tempNewPassword,
       });
-      console.log("result of change password : ", result);
       toast.success("Password changed successfully.");
       setChangePasswordOpen(false);
     } catch (error: any) {
@@ -548,81 +601,89 @@ export function Profile() {
       file: null,
       preview: user?.profilePicture ?? "",
     });
-
     setEditProfileOpen(true);
   };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ""; // allows re-selecting the same file
     if (!file) return;
-    const previewUrl = URL.createObjectURL(file);
+
+    const err = validateImageFile(file);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+
+    if (tempProfile.preview.startsWith("blob:")) {
+      URL.revokeObjectURL(tempProfile.preview);
+    }
     setTempProfile((p) => ({
       ...p,
-      file: file,
-      preview: previewUrl,
+      file,
+      preview: URL.createObjectURL(file),
     }));
   };
 
   const handleProfileChange = async () => {
     const error = validateName(tempProfile.name);
-
     if (error) {
       setBasicProfileError(error);
       return;
     }
-
     setBasicProfileError(null);
 
     const formData = new FormData();
-
-    formData.append("name", tempProfile.name);
-
+    formData.append("name", tempProfile.name.trim());
     if (tempProfile.file) {
       formData.append("avatar", tempProfile.file);
     }
 
     try {
-      const res = await changeBasicInfo(formData);
+      await changeBasicInfo(formData);
       toast.success("Profile edited successfully.");
-      console.log("Success:", res.data);
       getProfile();
+      setEditProfileOpen(false);
     } catch (error: any) {
       console.error(error?.response);
       toast.error(error?.response?.data?.message);
-    } finally {
-      setEditProfileOpen(false);
     }
   };
 
   // ── Summary ──
   const openEditSummary = () => {
+    setErrors({});
     setTempSummary(profile?.summary ?? "");
     setEditSummaryOpen(true);
   };
   const handleChangeSummery = async () => {
+    const err = validateSummary(tempSummary);
+    if (err) return setErrors({ summary: err });
+    setErrors({});
     try {
-      const result = await changeBasicProfile({ summary: tempSummary });
-      console.log(result);
-      toast.success("Summery changed successfully.");
+      await changeBasicProfile({ summary: tempSummary.trim() });
+      toast.success("Summary changed successfully.");
       getProfile();
       setEditSummaryOpen(false);
     } catch (error: any) {
       console.log(error?.response);
       toast.error(error?.response?.data?.message);
     }
-    setEditSummaryOpen(false);
   };
 
   // ── Phone ──
   const openEditPhone = () => {
+    setErrors({});
     setTempPhone(profile?.phone ?? "");
     setEditPhoneOpen(true);
   };
 
   const handleChangePhone = async () => {
+    const err = validatePhone(tempPhone);
+    if (err) return setErrors({ phone: err });
+    setErrors({});
     try {
-      const result = await changeBasicProfile({ phone: tempPhone });
-      console.log(result);
+      await changeBasicProfile({ phone: tempPhone.trim() });
       toast.success("Phone changed successfully.");
       getProfile();
       setEditPhoneOpen(false);
@@ -630,13 +691,12 @@ export function Profile() {
       console.log(error?.response);
       toast.error(error?.response?.data?.message);
     }
-    setEditSummaryOpen(false);
   };
 
   // ── Location ──
   const openEditLocation = () => {
+    setErrors({});
     setTempLoc(profile?.location?.name || "");
-
     setTempCoordinates(
       profile?.location?.latitude != null &&
         profile?.location?.longitude != null
@@ -650,20 +710,18 @@ export function Profile() {
   };
 
   const handleChangeLoc = async () => {
-    if (!tempLoc.trim()) {
-      toast.error("Please select a location.");
-      return;
-    }
+    const err = validateLocation(tempLoc, !!tempCoordinates);
+    if (err) return setErrors({ location: err });
+    setErrors({});
     const payload = {
       location: {
-        name: tempLoc,
+        name: tempLoc.trim(),
         latitude: tempCoordinates?.lat ?? null,
         longitude: tempCoordinates?.lon ?? null,
       },
     };
     try {
-      const result = await changeBasicProfile(payload);
-      console.log(result);
+      await changeBasicProfile(payload);
       toast.success("Location changed successfully.");
       getProfile();
       setEditLocOpen(false);
@@ -674,36 +732,46 @@ export function Profile() {
   };
 
   // ── Skills ──
-  const saveAddSkill = async () => {
-    console.log("temp skill : ", tempSkill);
-    if (!tempSkill.trim()) {
-      console.log("temp skill is empty.");
-      return;
-    }
-    try {
-      await addSkill({ skill: tempSkill });
-      toast.success("Skill added successfully.");
-      setTempSkill("");
-      getProfile();
+  const openAddSkill = () => {
+    setErrors({});
+    setSelectedSkills([]);
+    setSkillSearch("");
+    setAddSkillOpen(true);
+  };
+
+  const saveSelectedSkills = async () => {
+    if (selectedSkills.length === 0)
+      return setErrors({ skill: "Select at least one skill." });
+
+    setSavingSkills(true);
+    const results = await Promise.allSettled(
+      selectedSkills.map((skill) => addSkill({ skill })),
+    );
+    setSavingSkills(false);
+
+    const failed = selectedSkills.filter(
+      (_, i) => results[i].status === "rejected",
+    );
+    const added = selectedSkills.length - failed.length;
+
+    if (added > 0)
+      toast.success(`${added} skill${added > 1 ? "s" : ""} added.`);
+    if (failed.length > 0) {
+      toast.error(`Could not add: ${failed.join(", ")}`);
+      setSelectedSkills(failed); // keep the failed ones so the user can retry
+    } else {
       setAddSkillOpen(false);
-    } catch (error: any) {
-      console.log(error?.response);
-      toast.error(error?.response?.data?.message);
     }
+    getProfile();
   };
   const removeSkill = (s: string) => {
     setSkillToDelete(s);
   };
 
   const confirmDeleteSkill = async () => {
-    if (!skillToDelete) {
-      console.log("skill of delete is empty");
-      return;
-    }
-    console.log(skillToDelete);
+    if (!skillToDelete) return;
     try {
-      const result = await deleteSkill(skillToDelete);
-      console.log(result);
+      await deleteSkill(skillToDelete);
       toast.success("Skill deleted successfully.");
       setSkillToDelete(null);
       getProfile();
@@ -715,6 +783,7 @@ export function Profile() {
 
   // ── Education ──
   const openAddEdu = () => {
+    setErrors({});
     setTempEdu({
       degree: "",
       fieldOfStudy: "",
@@ -726,6 +795,7 @@ export function Profile() {
   };
 
   const openEditEdu = (edu: Education) => {
+    setErrors({});
     setEditEdu(edu);
     setTempEdu({
       degree: edu.degree,
@@ -735,18 +805,14 @@ export function Profile() {
     });
   };
   const saveEdu = async () => {
-    if (
-      !tempEdu.degree.trim() ||
-      !tempEdu.fieldOfStudy.trim() ||
-      !tempEdu.institution.trim() ||
-      !tempEdu.graduationYear.trim()
-    ) {
-      toast.error("Please fill in all education fields.");
-      return;
-    }
+    const errs = validateEducation(tempEdu);
+    setErrors(errs);
+    if (hasErrors(errs)) return;
 
     const educationData = {
-      ...tempEdu,
+      degree: tempEdu.degree.trim(),
+      fieldOfStudy: tempEdu.fieldOfStudy.trim(),
+      institution: tempEdu.institution.trim(),
       graduationYear: Number(tempEdu.graduationYear),
     };
 
@@ -758,21 +824,16 @@ export function Profile() {
         await addProfileItem("education", educationData);
         toast.success("Education added.");
       }
-
       await getProfile();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message ?? "Something went wrong");
-    } finally {
       setEditEdu(null);
       setAddEduOpen(false);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message ?? "Something went wrong");
     }
   };
 
   const confirmDeleteEdu = async () => {
-    if (!deleteEduId) {
-      console.log("id required");
-      return;
-    }
+    if (!deleteEduId) return;
     try {
       await removeProfileItem("education", deleteEduId);
       toast.success("Education deleted successfully.");
@@ -786,6 +847,7 @@ export function Profile() {
 
   // ── Job Preferences ──
   const openEditJP = () => {
+    setErrors({});
     setTempJP({
       role: profile?.jobPreference?.role ?? "",
       type: profile?.jobPreference?.type ?? "FULL_TIME",
@@ -801,9 +863,14 @@ export function Profile() {
   };
 
   const handleChangeJP = async () => {
+    const errs = validateJobPreference(tempJP);
+    setErrors(errs);
+    if (hasErrors(errs)) return;
+
     try {
-      const result = await changeBasicProfile({ jobPreference: tempJP });
-      console.log(result);
+      await changeBasicProfile({
+        jobPreference: { ...tempJP, role: tempJP.role.trim() },
+      });
       toast.success("Job preference changed successfully.");
       getProfile();
       setEditJPOpen(false);
@@ -812,16 +879,16 @@ export function Profile() {
       toast.error(error?.response?.data?.message);
     }
   };
-  const confirmDeleteJP = () => {
-    setDeleteJPId(null);
-  };
 
   // ── Experience ──
   const openAddExp = () => {
+    setErrors({});
     setTempExp({ title: "", company: "", years: "", description: "" });
+    setEditExpOpen(null);
     setAddExpOpen(true);
   };
   const openEditExp = (exp: Experience) => {
+    setErrors({});
     setEditExpOpen(exp);
     setTempExp({
       title: exp.title,
@@ -831,46 +898,35 @@ export function Profile() {
     });
   };
   const saveExp = async () => {
+    const errs = validateExperience(tempExp);
+    setErrors(errs);
+    if (hasErrors(errs)) return;
+
+    const experienceData: Omit<Experience, "id"> = {
+      title: tempExp.title.trim(),
+      company: tempExp.company.trim(),
+      years: Number(tempExp.years),
+      description: tempExp.description?.trim(),
+    };
+
     try {
-      const experienceData: Omit<Experience, "id"> = {
-        title: tempExp.title.trim(),
-        company: tempExp.company.trim(),
-        years: tempExp.years.trim() ? Number(tempExp.years) : undefined,
-        description: tempExp.description?.trim(),
-      };
-      if (!tempExp.title.trim() || !tempExp.company.trim()) {
-        toast.error("Please enter the job title and company.");
-        return;
-      }
       if (editExpOpen) {
-        const result = await updateProfileItem(
-          "experience",
-          editExpOpen.id,
-          experienceData,
-        );
-        console.log("Experience update result:", result);
+        await updateProfileItem("experience", editExpOpen.id, experienceData);
         toast.success("Experience updated.");
       } else {
-        // Adding a new experience — call POST
-        const result = await addProfileItem("experience", experienceData);
-        console.log("Experience add result:", result);
+        await addProfileItem("experience", experienceData);
         toast.success("Experience added.");
       }
-
       getProfile();
+      setEditExpOpen(null);
+      setAddExpOpen(false);
     } catch (error: any) {
       console.log(error?.response);
       toast.error(error?.response?.data?.message ?? "Something went wrong");
-    } finally {
-      setEditExpOpen(null);
-      setAddExpOpen(false);
     }
   };
   const confirmDeleteExp = async () => {
-    if (!deleteExpId) {
-      console.log("id required");
-      return;
-    }
+    if (!deleteExpId) return;
     try {
       await removeProfileItem("experience", deleteExpId);
       toast.success("Experience deleted successfully.");
@@ -883,12 +939,14 @@ export function Profile() {
   };
 
   // ── Resume ──
+  const openAddResume = () => {
+    setErrors({});
+    setSelectedResumeFile(null);
+    setResumeTitle("");
+    setAddResumeOpen(true);
+  };
   const confirmDeleteResume = async () => {
-    console.log("Resume to delete : ", deleteResumeId);
-    if (!deleteResumeId) {
-      console.log("Resume to delete not selected");
-      return;
-    }
+    if (!deleteResumeId) return;
     try {
       await removeProfileItem("resumes", deleteResumeId);
       toast.success("Resume deleted successfully.");
@@ -901,86 +959,83 @@ export function Profile() {
   };
   const handleResumeFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) setSelectedResumeFile(file);
+    e.target.value = "";
+    if (!file) return;
+
+    const err = validateResumeFile(file);
+    if (err) {
+      setSelectedResumeFile(null);
+      setErrors((p) => ({ ...p, resumeFile: err }));
+      return;
+    }
+    setErrors((p) => ({ ...p, resumeFile: "" }));
+    setSelectedResumeFile(file);
   };
   const addResume = async () => {
-    if (!selectedResumeFile) {
-      console.log("Resume not added");
-      return;
-    }
-
-    if (!resumeTitle.trim()) {
-      toast.error("Please enter a resume title.");
-      return;
-    }
+    const errs: FieldErrors = {};
+    const titleErr = validateResumeTitle(resumeTitle);
+    if (titleErr) errs.resumeTitle = titleErr;
+    if (!selectedResumeFile) errs.resumeFile = "Please select a resume file.";
+    setErrors(errs);
+    if (hasErrors(errs) || !selectedResumeFile) return;
 
     const formData = new FormData();
-
     formData.append("resume", selectedResumeFile);
     formData.append("title", resumeTitle.trim());
 
     try {
-      const result = await addResumeData(formData);
-      console.log(result);
+      await addResumeData(formData);
       toast.success("Resume added successfully.");
+      setSelectedResumeFile(null);
+      setResumeTitle("");
       setAddResumeOpen(false);
       getProfile();
     } catch (error: any) {
       console.log(error?.response);
       toast.error(error?.response?.data?.message);
     }
-
-    setSelectedResumeFile(null);
-    setAddResumeOpen(false);
   };
 
   // ── Cover Letter ──
   const openAddCL = () => {
+    setErrors({});
     setTempCL({ title: "", content: "" });
+    setEditCL(null);
     setAddCLOpen(true);
   };
   const openEditCL = (cl: CoverLetter) => {
+    setErrors({});
     setEditCL(cl);
     setTempCL({ title: cl.title, content: cl.content });
   };
   const saveCL = async () => {
-    if (!tempCL.title.trim() || !tempCL.content.trim()) {
-      console.log("cover letter data missing.");
-    }
+    const errs = validateCoverLetter(tempCL);
+    setErrors(errs);
+    if (hasErrors(errs)) return;
+
+    const data = { title: tempCL.title.trim(), content: tempCL.content.trim() };
 
     try {
       if (editCL) {
-        const result = await updateProfileItem(
-          "coverLetters",
-          editCL.id,
-          tempCL,
-        );
-        console.log("Coverletter update result:", result);
-        toast.success("Coverletter updated.");
+        await updateProfileItem("coverLetters", editCL.id, data);
+        toast.success("Cover letter updated.");
       } else {
-        // Adding a new experience — call POST
-        const result = await addProfileItem("coverLetters", tempCL);
-        console.log("coverLetters add result:", result);
-        toast.success("coverLetter added.");
+        await addProfileItem("coverLetters", data);
+        toast.success("Cover letter added.");
       }
-
       getProfile();
+      setEditCL(null);
+      setAddCLOpen(false);
     } catch (error: any) {
       console.log(error?.response);
       toast.error(error?.response?.data?.message ?? "Something went wrong");
-    } finally {
-      setEditCL(null);
-      setAddCLOpen(false);
     }
   };
   const confirmDeleteCL = async () => {
-    if (!deleteCLId) {
-      console.log("id required to delete cover letter");
-      return;
-    }
+    if (!deleteCLId) return;
     try {
       await removeProfileItem("coverLetters", deleteCLId);
-      toast.success("Coverletter deleted successfully.");
+      toast.success("Cover letter deleted successfully.");
       setDeleteCLId(null);
       getProfile();
     } catch (error: any) {
@@ -989,7 +1044,7 @@ export function Profile() {
     }
   };
 
-  // logout
+  // ── Logout ──
   const handleLogout = async () => {
     if (!userId) return;
     try {
@@ -1005,22 +1060,30 @@ export function Profile() {
   const avatarLetter = user?.name?.charAt(0)?.toUpperCase();
 
   // ── Reusable Education / JP form fields ──
+  const eduLabels = {
+    degree: "Degree",
+    fieldOfStudy: "Field of Study",
+    institution: "Institution",
+    graduationYear: "Graduation Year",
+  } as const;
+
   const EduForm = () => (
     <div className="flex flex-col gap-4">
       {(
         ["degree", "fieldOfStudy", "institution", "graduationYear"] as const
       ).map((field) => (
         <div key={field}>
-          <label className="text-xs font-semibold text-gray-500 block mb-1 capitalize">
-            {field.replace(/([A-Z])/g, " $1")}
-          </label>
+          <Label required>{eduLabels[field]}</Label>
           <input
             value={tempEdu[field]}
             onChange={(e) =>
               setTempEdu((p) => ({ ...p, [field]: e.target.value }))
             }
-            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+            maxLength={field === "graduationYear" ? 4 : 100}
+            inputMode={field === "graduationYear" ? "numeric" : undefined}
+            className={inputCls}
           />
+          <FieldError message={errors[field]} />
         </div>
       ))}
       <button
@@ -1035,19 +1098,17 @@ export function Profile() {
   const JPForm = () => (
     <div className="flex flex-col gap-4">
       <div>
-        <label className="text-xs font-semibold text-gray-500 block mb-1">
-          Preferred Role
-        </label>
+        <Label required>Preferred Role</Label>
         <input
           value={tempJP.role}
           onChange={(e) => setTempJP((p) => ({ ...p, role: e.target.value }))}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+          maxLength={100}
+          className={inputCls}
         />
+        <FieldError message={errors.role} />
       </div>
       <div>
-        <label className="text-xs font-semibold text-gray-500 block mb-1">
-          Type
-        </label>
+        <Label required>Type</Label>
         <select
           value={tempJP.type}
           onChange={(e) =>
@@ -1056,7 +1117,7 @@ export function Profile() {
               type: e.target.value as JobPreference["type"],
             }))
           }
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+          className={inputCls}
         >
           {["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"].map((t) => (
             <option key={t}>{t}</option>
@@ -1064,19 +1125,13 @@ export function Profile() {
         </select>
       </div>
       <div>
-        <label className="text-xs font-semibold text-gray-500 block mb-1">
-          Location
-        </label>
+        <Label required>Location</Label>
         <LocationInput
           value={tempJP.location.name}
           onChange={(value) =>
             setTempJP((prev) => ({
               ...prev,
-              location: {
-                name: value,
-                latitude: null,
-                longitude: null,
-              },
+              location: { name: value, latitude: null, longitude: null },
             }))
           }
           onSelect={(suggestion) =>
@@ -1090,13 +1145,12 @@ export function Profile() {
             }))
           }
           placeholder="Enter preferred job location"
-          inputClassName="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+          inputClassName={inputCls}
         />
+        <FieldError message={errors.location} />
       </div>
       <div>
-        <label className="text-xs font-semibold text-gray-500 block mb-1">
-          Work Mode
-        </label>
+        <Label required>Work Mode</Label>
         <select
           value={tempJP.workMode}
           onChange={(e) =>
@@ -1105,7 +1159,7 @@ export function Profile() {
               workMode: e.target.value as JobPreference["workMode"],
             }))
           }
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+          className={inputCls}
         >
           {["ONSITE", "REMOTE", "HYBRID"].map((t) => (
             <option key={t}>{t}</option>
@@ -1113,10 +1167,10 @@ export function Profile() {
         </select>
       </div>
       <div>
-        <label className="text-xs font-semibold text-gray-500 block mb-1">
-          Expected Salary
-        </label>
+        <Label>Expected Salary (₹)</Label>
         <input
+          type="number"
+          min={0}
           value={tempJP.expectedSalary ?? ""}
           onChange={(e) =>
             setTempJP((p) => ({
@@ -1126,8 +1180,9 @@ export function Profile() {
                 : undefined,
             }))
           }
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+          className={inputCls}
         />
+        <FieldError message={errors.expectedSalary} />
       </div>
       <button
         onClick={handleChangeJP}
@@ -1162,8 +1217,8 @@ export function Profile() {
                 Complete your profile
               </p>
               <p className="text-amber-700 text-xs mt-0.5">
-                A complete profile can only sent applicaiton. Add your summary,
-                skills, experience, and resume.
+                Only a complete profile can send applications. Add your summary,
+                skills, and resume.
               </p>
             </div>
           </div>
@@ -1214,19 +1269,15 @@ export function Profile() {
                   <h2 className="font-bold text-gray-800">
                     Notification Preferences
                   </h2>
-
                   <p className="text-sm text-gray-500 mt-1">
                     Receive updates about applications, interviews and job
                     activities.
                   </p>
                 </div>
-
                 <button
                   onClick={handleEnableNotifications}
                   disabled={notificationsEnabled || enablingNotifications}
-                  className="text-xs bg-orange-500 hover:bg-orange-600
-  disabled:opacity-50 text-white font-semibold
-  px-3 py-2 rounded-full transition-colors shrink-0"
+                  className="text-xs bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-semibold px-3 py-2 rounded-full transition-colors shrink-0"
                 >
                   {enablingNotifications
                     ? "Enabling..."
@@ -1251,7 +1302,7 @@ export function Profile() {
                 </p>
               ) : (
                 <p className="text-sm text-gray-400 italic">
-                  No summary added yet. Add one to stand out to employers.
+                  No phone number added yet. Add one so employers can reach you.
                 </p>
               )}
             </SectionCard>
@@ -1264,9 +1315,9 @@ export function Profile() {
                   <GreenBtn onClick={openEditLocation}>Edit</GreenBtn>
                 </div>
               </div>
-              {profile?.location ? (
+              {profile?.location?.name ? (
                 <p className="text-sm text-gray-600 leading-relaxed">
-                  {profile?.location?.name}
+                  {profile.location.name}
                 </p>
               ) : (
                 <p className="text-sm text-gray-400 italic">
@@ -1298,16 +1349,16 @@ export function Profile() {
             <SectionCard>
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-bold text-gray-800">Skills</h2>
-                <PlusBtn onClick={() => setAddSkillOpen(true)} />
+                <PlusBtn onClick={openAddSkill} />
               </div>
-              {profile?.skills.length === 0 ? (
+              {!profile?.skills?.length ? (
                 <p className="text-sm text-gray-400 italic">
                   No skills added yet. Add your technical and professional
                   skills.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2 items-center">
-                  {profile?.skills.map((s) => (
+                  {profile.skills.map((s) => (
                     <Chip key={s} label={s} onRemove={() => removeSkill(s)} />
                   ))}
                 </div>
@@ -1320,45 +1371,33 @@ export function Profile() {
                 <h2 className="font-bold text-gray-800">Education</h2>
                 <PlusBtn onClick={openAddEdu} />
               </div>
-              {!profile?.education ? (
+              {!profile?.education?.length ? (
                 <p className="text-sm text-gray-400 italic">
                   No education added yet.
                 </p>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {profile?.education?.map((edu) => (
+                  {profile.education.map((edu) => (
                     <div
                       key={edu.id}
                       className="bg-gray-50 rounded-xl p-4 flex gap-3"
                     >
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-gray-800 text-sm">
-                          {edu?.degree} — {edu?.fieldOfStudy}
+                          {edu.degree} — {edu.fieldOfStudy}
                         </p>
-
                         <p className="text-orange-500 text-xs font-medium mt-0.5">
-                          {edu?.institution}
+                          {edu.institution}
                         </p>
-
                         <p className="text-gray-400 text-xs mt-0.5">
-                          Graduated {edu?.graduationYear}
+                          Graduated {edu.graduationYear}
                         </p>
                       </div>
-
                       <div className="flex flex-col gap-1.5 shrink-0">
-                        <GreenBtn
-                          onClick={() => {
-                            openEditEdu(edu);
-                          }}
-                        >
+                        <GreenBtn onClick={() => openEditEdu(edu)}>
                           Edit
                         </GreenBtn>
-
-                        <RedBtn
-                          onClick={() => {
-                            setDeleteEduId(edu.id);
-                          }}
-                        >
+                        <RedBtn onClick={() => setDeleteEduId(edu.id)}>
                           Delete
                         </RedBtn>
                       </div>
@@ -1389,36 +1428,32 @@ export function Profile() {
                           {profile.jobPreference.role}
                         </p>
                       </div>
-
                       <div>
                         <p className="text-gray-400 text-xs">Type</p>
                         <p className="text-gray-700 font-medium">
                           {profile.jobPreference.type}
                         </p>
                       </div>
-
                       <div>
                         <p className="text-gray-400 text-xs">Location</p>
                         <p className="text-gray-700 font-medium">
-                          {profile?.jobPreference?.location?.name}{" "}
+                          {profile.jobPreference.location?.name}
                         </p>
                       </div>
-
                       <div>
                         <p className="text-gray-400 text-xs">Work Mode</p>
                         <p className="text-gray-700 font-medium">
                           {profile.jobPreference.workMode}
                         </p>
                       </div>
-
-                      {profile.jobPreference.expectedSalary && (
+                      {profile.jobPreference.expectedSalary ? (
                         <div>
                           <p className="text-gray-400 text-xs">Salary</p>
                           <p className="text-gray-700 font-medium">
                             ₹{profile.jobPreference.expectedSalary}
                           </p>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -1431,13 +1466,13 @@ export function Profile() {
                 <h2 className="font-bold text-gray-800">Experience</h2>
                 <PlusBtn onClick={openAddExp} />
               </div>
-              {profile?.experience.length === 0 ? (
+              {!profile?.experience?.length ? (
                 <p className="text-sm text-gray-400 italic">
-                  No experience added yet.
+                  No experience added yet. Freshers can skip this section.
                 </p>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {profile?.experience.map((exp) => (
+                  {profile.experience.map((exp) => (
                     <div
                       key={exp.id}
                       className="bg-gray-50 rounded-xl p-4 flex gap-3"
@@ -1478,13 +1513,13 @@ export function Profile() {
                 <h2 className="font-bold text-gray-800">Cover Letters</h2>
                 <PlusBtn onClick={openAddCL} />
               </div>
-              {profile?.coverLetters.length === 0 ? (
+              {!profile?.coverLetters?.length ? (
                 <p className="text-sm text-gray-400 italic">
                   No cover letters added yet.
                 </p>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {profile?.coverLetters.map((cl) => (
+                  {profile.coverLetters.map((cl) => (
                     <div
                       key={cl.id}
                       className="border border-gray-100 rounded-xl p-4"
@@ -1548,25 +1583,17 @@ export function Profile() {
             <SectionCard>
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-bold text-gray-800">Resume</h2>
-                <OrangeBtn
-                  onClick={() => {
-                    setSelectedResumeFile(null);
-                    setResumeTitle("");
-                    setAddResumeOpen(true);
-                  }}
-                >
-                  Add
-                </OrangeBtn>
+                <OrangeBtn onClick={openAddResume}>Add</OrangeBtn>
               </div>
 
               <div className="flex flex-col gap-2">
-                {profile?.resumes.length === 0 && (
+                {!profile?.resumes?.length && (
                   <p className="text-sm text-gray-400 italic">
                     No resume uploaded.
                   </p>
                 )}
 
-                {profile?.resumes.map((r) => (
+                {profile?.resumes?.map((r) => (
                   <div
                     key={r.id}
                     className="border border-gray-100 rounded-xl p-3 flex items-center gap-3"
@@ -1591,9 +1618,7 @@ export function Profile() {
                       <p className="text-sm font-semibold text-gray-800 truncate">
                         {r.title}
                       </p>
-
                       <p className="text-xs text-gray-500 truncate">{r.name}</p>
-
                       {r.isDefault && (
                         <span className="text-xs bg-orange-100 text-orange-600 font-semibold px-2 py-0.5 rounded-full">
                           Default
@@ -1608,7 +1633,6 @@ export function Profile() {
                       >
                         Preview
                       </button>
-
                       <button
                         onClick={() => setDeleteResumeId(r.id)}
                         className="text-xs text-red-500 hover:underline font-medium"
@@ -1679,28 +1703,26 @@ export function Profile() {
               <input
                 ref={avatarInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={handleAvatarChange}
               />
               <p className="text-xs text-gray-400">
-                Click camera icon to change photo
+                Click camera icon to change photo (JPG, PNG or WEBP, max{" "}
+                {IMAGE_MAX_MB} MB)
               </p>
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Full Name
-              </label>
+              <Label required>Full Name</Label>
               <input
                 value={tempProfile.name}
+                maxLength={50}
                 onChange={(e) =>
                   setTempProfile((p) => ({ ...p, name: e.target.value }))
                 }
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
               />
-              {basicProfileError && (
-                <p className="text-red-500 text-xs mt-1">{basicProfileError}</p>
-              )}
+              <FieldError message={basicProfileError ?? undefined} />
             </div>
             <button
               onClick={handleProfileChange}
@@ -1719,13 +1741,23 @@ export function Profile() {
           onClose={() => setEditSummaryOpen(false)}
         >
           <div className="flex flex-col gap-4">
-            <textarea
-              value={tempSummary}
-              onChange={(e) => setTempSummary(e.target.value)}
-              rows={5}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400 resize-none"
-              placeholder="Write a short professional summary..."
-            />
+            <div>
+              <Label required>Summary</Label>
+              <textarea
+                value={tempSummary}
+                onChange={(e) => setTempSummary(e.target.value)}
+                rows={5}
+                maxLength={1000}
+                className={`${inputCls} resize-none`}
+                placeholder="Write a short professional summary..."
+              />
+              <div className="flex justify-between">
+                <FieldError message={errors.summary} />
+                <p className="text-xs text-gray-400 mt-1 ml-auto">
+                  {tempSummary.length}/1000
+                </p>
+              </div>
+            </div>
             <button
               onClick={handleChangeSummery}
               className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
@@ -1739,7 +1771,7 @@ export function Profile() {
       {/* Edit Phone */}
       {editPhoneOpen && (
         <Modal
-          title={"Edit Phone"}
+          title="Edit Phone"
           onClose={() => {
             setTempPhone("");
             setEditPhoneOpen(false);
@@ -1747,15 +1779,16 @@ export function Profile() {
         >
           <div className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Phone Number
-              </label>
+              <Label required>Phone Number</Label>
               <input
                 value={tempPhone}
                 onChange={(e) => setTempPhone(e.target.value)}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                inputMode="tel"
+                maxLength={15}
+                className={inputCls}
                 placeholder="e.g. 9876543210"
               />
+              <FieldError message={errors.phone} />
             </div>
             <button
               onClick={handleChangePhone}
@@ -1770,7 +1803,7 @@ export function Profile() {
       {/* Edit Location */}
       {editLocOpen && (
         <Modal
-          title={"Edit Location"}
+          title="Edit Location"
           onClose={() => {
             setEditLocOpen(false);
             setTempLoc("");
@@ -1778,9 +1811,7 @@ export function Profile() {
         >
           <div className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Location
-              </label>
+              <Label required>Location</Label>
               <LocationInput
                 value={tempLoc}
                 onChange={(value) => {
@@ -1794,8 +1825,9 @@ export function Profile() {
                   });
                 }}
                 placeholder="Enter your location"
-                inputClassName="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                inputClassName={inputCls}
               />
+              <FieldError message={errors.location} />
             </div>
             <button
               onClick={handleChangeLoc}
@@ -1809,20 +1841,75 @@ export function Profile() {
 
       {/* Add Skill */}
       {addSkillOpen && (
-        <Modal title="Add Skill" onClose={() => setAddSkillOpen(false)}>
+        <Modal title="Add Skills" onClose={() => setAddSkillOpen(false)}>
           <div className="flex flex-col gap-4">
-            <input
-              value={tempSkill}
-              onChange={(e) => setTempSkill(e.target.value)}
-              placeholder="e.g. Node.js"
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
-              onKeyDown={(e) => e.key === "Enter" && saveAddSkill()}
-            />
+            {/* Custom skill input */}
+            <div>
+              <Label>Search or add your own</Label>
+              <div className="flex gap-2">
+                <input
+                  value={skillSearch}
+                  onChange={(e) => setSkillSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && addCustomSkill()}
+                  maxLength={40}
+                  placeholder="e.g. GraphQL"
+                  className={inputCls}
+                />
+                <button
+                  onClick={addCustomSkill}
+                  className="shrink-0 text-xs bg-orange-500 hover:bg-orange-600 text-white font-semibold px-4 rounded-xl"
+                >
+                  Add
+                </button>
+              </div>
+              <FieldError message={errors.skill} />
+            </div>
+
+            {/* Suggestions: click to select / unselect */}
+            <div>
+              <Label>Suggestions</Label>
+              <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                {[...new Set([...SKILL_SUGGESTIONS, ...selectedSkills])]
+                  .filter(
+                    (s) =>
+                      !(profile?.skills ?? []).some(
+                        (x) => x.toLowerCase() === s.toLowerCase(),
+                      ),
+                  )
+                  .filter((s) =>
+                    s.toLowerCase().includes(skillSearch.toLowerCase()),
+                  )
+                  .map((s) => {
+                    const active = selectedSkills.includes(s);
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => toggleSkill(s)}
+                        className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${
+                          active
+                            ? "bg-orange-500 border-orange-500 text-white"
+                            : "bg-white border-gray-200 text-gray-600 hover:border-orange-400"
+                        }`}
+                      >
+                        {active ? "✓ " : ""}
+                        {s}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
             <button
-              onClick={saveAddSkill}
-              className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
+              onClick={saveSelectedSkills}
+              disabled={selectedSkills.length === 0 || savingSkills}
+              className="w-full bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white font-semibold py-2.5 rounded-xl transition-colors"
             >
-              Add Skill
+              {savingSkills
+                ? "Adding..."
+                : selectedSkills.length
+                  ? `Add ${selectedSkills.length} skill${selectedSkills.length > 1 ? "s" : ""}`
+                  : "Select skills to add"}
             </button>
           </div>
         </Modal>
@@ -1841,23 +1928,13 @@ export function Profile() {
         </Modal>
       )}
 
-      {/* Add/Edit Job Preference */}
+      {/* Edit Job Preference */}
       {editJPOpen && (
         <Modal
           title="Edit Job Preference"
           onClose={() => {
             setEditJPOpen(false);
-            setTempJP({
-              role: "",
-              type: "FULL_TIME",
-              location: {
-                name: "",
-                latitude: null,
-                longitude: null,
-              },
-              workMode: "ONSITE",
-              expectedSalary: 0,
-            });
+            setTempJP(emptyJP);
           }}
         >
           {JPForm()}
@@ -1875,57 +1952,59 @@ export function Profile() {
         >
           <div className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Job Title
-              </label>
+              <Label required>Job Title</Label>
               <input
                 value={tempExp.title}
                 onChange={(e) =>
                   setTempExp((p) => ({ ...p, title: e.target.value }))
                 }
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                maxLength={100}
+                className={inputCls}
                 placeholder="e.g. Senior Developer"
               />
+              <FieldError message={errors.title} />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Company
-              </label>
+              <Label required>Company</Label>
               <input
                 value={tempExp.company}
                 onChange={(e) =>
                   setTempExp((p) => ({ ...p, company: e.target.value }))
                 }
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                maxLength={100}
+                className={inputCls}
                 placeholder="e.g. TechCorp"
               />
+              <FieldError message={errors.company} />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Years
-              </label>
+              <Label required>Years</Label>
               <input
                 type="number"
+                min={0}
+                max={60}
+                step="0.5"
                 value={tempExp.years}
                 onChange={(e) =>
                   setTempExp((p) => ({ ...p, years: e.target.value }))
                 }
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
               />
+              <FieldError message={errors.years} />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Description (optional)
-              </label>
+              <Label>Description (optional)</Label>
               <textarea
                 value={tempExp.description}
                 onChange={(e) =>
                   setTempExp((p) => ({ ...p, description: e.target.value }))
                 }
                 rows={3}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400 resize-none"
+                maxLength={1000}
+                className={`${inputCls} resize-none`}
                 placeholder="Describe your role..."
               />
+              <FieldError message={errors.description} />
             </div>
             <button
               onClick={saveExp}
@@ -1948,64 +2027,65 @@ export function Profile() {
           }}
         >
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-gray-700">
-                Resume Title
-              </label>
+            <div>
+              <Label required>Resume Title</Label>
               <input
                 type="text"
                 value={resumeTitle}
                 onChange={(e) => setResumeTitle(e.target.value)}
                 placeholder="e.g. MERN Stack Developer Resume"
                 maxLength={100}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
               />
+              <FieldError message={errors.resumeTitle} />
             </div>
-            {/* Drop zone — clicking anywhere on it triggers the file picker */}
-            <button
-              type="button"
-              onClick={() => resumeInputRef.current?.click()}
-              className="w-full border-2 border-dashed border-orange-200 hover:border-orange-400 rounded-xl p-8 text-center transition-colors group"
-            >
-              <svg
-                className="w-10 h-10 text-orange-300 group-hover:text-orange-400 mx-auto mb-3 transition-colors"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
+            <div>
+              <Label required>Resume File</Label>
+              <button
+                type="button"
+                onClick={() => resumeInputRef.current?.click()}
+                className="w-full border-2 border-dashed border-orange-200 hover:border-orange-400 rounded-xl p-8 text-center transition-colors group"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
-                />
-              </svg>
-              {selectedResumeFile ? (
-                <div>
-                  <p className="text-sm font-semibold text-orange-600 truncate">
-                    {selectedResumeFile.name}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {(selectedResumeFile.size / 1024).toFixed(1)} KB — click to
-                    change
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <p className="text-sm text-gray-600 font-medium">
-                    Click to browse your files
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    PDF, DOC up to 5 MB
-                  </p>
-                </div>
-              )}
-            </button>
-            {/* Hidden real file input */}
+                <svg
+                  className="w-10 h-10 text-orange-300 group-hover:text-orange-400 mx-auto mb-3 transition-colors"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.5}
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+                  />
+                </svg>
+                {selectedResumeFile ? (
+                  <div>
+                    <p className="text-sm font-semibold text-orange-600 truncate">
+                      {selectedResumeFile.name}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      {(selectedResumeFile.size / 1024).toFixed(1)} KB — click
+                      to change
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-sm text-gray-600 font-medium">
+                      Click to browse your files
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      PDF, DOC, DOCX up to {RESUME_MAX_MB} MB
+                    </p>
+                  </div>
+                )}
+              </button>
+              <FieldError message={errors.resumeFile} />
+            </div>
             <input
               ref={resumeInputRef}
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="hidden"
               onChange={handleResumeFileChange}
             />
@@ -2031,31 +2111,36 @@ export function Profile() {
         >
           <div className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Title
-              </label>
+              <Label required>Title</Label>
               <input
                 value={tempCL.title}
                 onChange={(e) =>
                   setTempCL((p) => ({ ...p, title: e.target.value }))
                 }
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                maxLength={100}
+                className={inputCls}
                 placeholder="e.g. Software Engineer Application"
               />
+              <FieldError message={errors.title} />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Content
-              </label>
+              <Label required>Content</Label>
               <textarea
                 value={tempCL.content}
                 onChange={(e) =>
                   setTempCL((p) => ({ ...p, content: e.target.value }))
                 }
                 rows={6}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400 resize-none"
+                maxLength={3000}
+                className={`${inputCls} resize-none`}
                 placeholder="Write your cover letter..."
               />
+              <div className="flex justify-between">
+                <FieldError message={errors.content} />
+                <p className="text-xs text-gray-400 mt-1 ml-auto">
+                  {tempCL.content.length}/3000
+                </p>
+              </div>
             </div>
             <button
               onClick={saveCL}
@@ -2073,13 +2158,6 @@ export function Profile() {
           message="Delete this education entry?"
           onConfirm={confirmDeleteEdu}
           onCancel={() => setDeleteEduId(null)}
-        />
-      )}
-      {deleteJPId && (
-        <ConfirmModal
-          message="Delete this job preference?"
-          onConfirm={confirmDeleteJP}
-          onCancel={() => setDeleteJPId(null)}
         />
       )}
       {deleteExpId && (
@@ -2110,6 +2188,7 @@ export function Profile() {
           onCancel={() => setSkillToDelete(null)}
         />
       )}
+
       {/* Change Email */}
       {changeEmailOpen && (
         <Modal title="Change Email" onClose={() => setChangeEmailOpen(false)}>
@@ -2121,36 +2200,34 @@ export function Profile() {
                   {user?.email}
                 </span>
               </p>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                New Email
-              </label>
+              <Label required>New Email</Label>
               <input
                 type="email"
                 value={tempEmail}
+                maxLength={254}
                 onChange={(e) => {
                   setTempEmail(e.target.value);
                   setEmailError("");
                 }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
                 placeholder="you@example.com"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Confirm New Email
-              </label>
+              <Label required>Confirm New Email</Label>
               <input
                 type="email"
                 value={tempEmailConfirm}
+                maxLength={254}
                 onChange={(e) => {
                   setTempEmailConfirm(e.target.value);
                   setEmailError("");
                 }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
                 placeholder="you@example.com"
               />
             </div>
-            {emailError && <p className="text-xs text-red-500">{emailError}</p>}
+            <FieldError message={emailError} />
             <button
               onClick={handleChangeEmail}
               className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
@@ -2169,9 +2246,7 @@ export function Profile() {
         >
           <div className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Current Password
-              </label>
+              <Label required>Current Password</Label>
               <input
                 type="password"
                 value={tempCurrentPassword}
@@ -2179,43 +2254,39 @@ export function Profile() {
                   setTempCurrentPassword(e.target.value);
                   setPasswordError("");
                 }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
                 placeholder="••••••••"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                New Password
-              </label>
+              <Label required>New Password</Label>
               <input
                 type="password"
                 value={tempNewPassword}
+                maxLength={64}
                 onChange={(e) => {
                   setTempNewPassword(e.target.value);
                   setPasswordError("");
                 }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
-                placeholder="Min. 8 characters"
+                className={inputCls}
+                placeholder="Min. 8 chars, upper, lower, number, symbol"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 block mb-1">
-                Confirm New Password
-              </label>
+              <Label required>Confirm New Password</Label>
               <input
                 type="password"
                 value={tempConfirmPassword}
+                maxLength={64}
                 onChange={(e) => {
                   setTempConfirmPassword(e.target.value);
                   setPasswordError("");
                 }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className={inputCls}
                 placeholder="••••••••"
               />
             </div>
-            {passwordError && (
-              <p className="text-xs text-red-500">{passwordError}</p>
-            )}
+            <FieldError message={passwordError} />
             <button
               onClick={handleChangePassword}
               className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
@@ -2229,18 +2300,16 @@ export function Profile() {
       {logoutOpen && (
         <ConfirmModal
           message="Are you sure you want to log out?"
-          onConfirm={() => {
-            handleLogout(); /* call logout handler here */
-          }}
+          onConfirm={handleLogout}
           onCancel={() => setLogoutOpen(false)}
           confirmLabel="Log Out"
           confirmClass="bg-red-500 hover:bg-red-600"
         />
       )}
+
       {previewResume && (
         <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
-            {/* Header */}
             <div className="flex items-center justify-between p-4 border-b">
               <div>
                 <h2 className="font-semibold text-gray-800">
@@ -2248,7 +2317,6 @@ export function Profile() {
                 </h2>
                 <p className="text-xs text-gray-500">{previewResume.name}</p>
               </div>
-
               <button
                 onClick={() => setPreviewResume(null)}
                 className="text-gray-500 hover:text-red-500 text-2xl"
@@ -2256,8 +2324,6 @@ export function Profile() {
                 &times;
               </button>
             </div>
-
-            {/* PDF Preview */}
             <div className="flex-1 bg-gray-100">
               <iframe
                 src={`${previewResume.url}#toolbar=1`}

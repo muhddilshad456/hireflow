@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getRecruitersApi } from "../../dashboard/services/comapanyServices";
 import toast from "react-hot-toast";
 import { updateStatusApi } from "../../../../admin/services/adminServices";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 /* ═══════════════════════════ TYPES ═══════════════════════════ */
 type FilterValue = "all" | "unblocked" | "blocked";
@@ -361,6 +362,12 @@ export function RecruiterManagement() {
                   </div>
                 )}
               </div>
+              {/* Refresh */}
+              <RefreshButton
+                onRefresh={refetch}
+                loading={loading}
+                variant="emerald"
+              />
             </div>
           </div>
 

@@ -4,6 +4,7 @@ import {
   getJobsApi,
   updateJobActiveStatusApi,
 } from "../../../../shared/services/jobService";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 /* ═══════════════════════════ TYPES ═══════════════════════════ */
 // Values match what the backend repository checks for `isActive`
@@ -524,6 +525,12 @@ export function JobManagement() {
                   </div>
                 )}
               </div>
+              {/* Refresh */}
+              <RefreshButton
+                onRefresh={refetch}
+                loading={loading}
+                variant="emerald"
+              />
             </div>
           </div>
 

@@ -18,15 +18,23 @@ const INITIAL_FORM: FormState = { password: "", confirm: "" };
 function validate(form: FormState): FormErrors {
   const errors: FormErrors = {};
 
-  if (form.password.length < 8) {
-    errors.password = "At least 8 characters";
+  const password = form.password;
+
+  if (password.length < 8) {
+    errors.password = "Password must be at least 8 characters";
+  } else if (!/[A-Z]/.test(password)) {
+    errors.password = "Password must contain at least one uppercase letter";
+  } else if (!/[a-z]/.test(password)) {
+    errors.password = "Password must contain at least one lowercase letter";
+  } else if (!/[0-9]/.test(password)) {
+    errors.password = "Password must contain at least one number";
+  } else if (!/[^A-Za-z0-9]/.test(password)) {
+    errors.password = "Password must contain at least one special character";
   }
 
-  if (form.confirm.length < 8) {
-    errors.confirm = "At least 8 characters";
-  }
-
-  if (form.password !== form.confirm) {
+  if (!form.confirm) {
+    errors.confirm = "Please confirm your password";
+  } else if (form.password !== form.confirm) {
     errors.confirm = "Passwords do not match";
   }
 

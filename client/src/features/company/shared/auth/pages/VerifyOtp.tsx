@@ -122,7 +122,7 @@ export default function VerifyOtp() {
           </div>
           {/* OTP form */}
           <OtpForm
-            email="user@gmail.com"
+            email={email}
             onVerify={handleVerify}
             onResend={handleResend}
             onChangeEmail={handleChangeEmail}

@@ -29,6 +29,7 @@ import {
 } from "../../../../interfaces/admin/admin";
 import { INotificationService } from "../../notification/interface/INotificationService";
 import { IDashboardRepository } from "../../../../repositories/dashboard/interface/IDashboardRepository";
+import { IEmailService } from "../../../email/interface/IEmailService";
 
 export class AdminService implements IAdminService {
   constructor(
@@ -42,6 +43,8 @@ export class AdminService implements IAdminService {
     private _notificationService: INotificationService,
     @inject(TYPES.DashboardRepository)
     private _dashboardRepository: IDashboardRepository,
+    @inject(TYPES.EmailService)
+    private _emailService: IEmailService,
     @inject(TYPES.Logger)
     private _logger: Logger,
   ) {}
@@ -183,6 +186,25 @@ export class AdminService implements IAdminService {
       status: VerificationStatus.APPROVED,
     });
 
+    // Send approval email
+    try {
+      const admin = await this._userRepository.findById(
+        request.adminId.toString(),
+      );
+
+      if (admin?.email) {
+        await this._emailService.sendCompanyApprovalEmail(
+          admin.email,
+          company.companyName,
+        );
+      }
+    } catch (error) {
+      this._logger.error({
+        event: "COMPANY_APPROVAL_EMAIL_FAILED",
+        error,
+      });
+    }
+
     await this._notificationService.notify(company?.adminId?.toString(), {
       type: "COMPANY APPROVAL",
       title: "Verification Approved.",
@@ -235,6 +257,26 @@ export class AdminService implements IAdminService {
     };
 
     await this._companyVerRepository.update(companyVerificationId, data);
+
+    // Send rejection email
+    try {
+      const admin = await this._userRepository.findById(
+        request.adminId.toString(),
+      );
+
+      if (admin?.email) {
+        await this._emailService.sendCompanyRejectionEmail(
+          admin.email,
+          request.companyName,
+          reason,
+        );
+      }
+    } catch (error) {
+      this._logger.error({
+        event: "COMPANY_REJECTION_EMAIL_FAILED",
+        error,
+      });
+    }
 
     await this._notificationService.notify(request?.adminId?.toString(), {
       type: "COMPANY REJECTION",

@@ -5,6 +5,7 @@ import {
   cancelInvitationApi,
 } from "../../dashboard/services/comapanyServices";
 import toast from "react-hot-toast";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 /* ═══════════════════════════ TYPES ═══════════════════════════ */
 type Status = "PENDING" | "ACCEPTED" | "CANCELLED";
@@ -658,6 +659,12 @@ export function RecruiterInvitations() {
                   </div>
                 )}
               </div>
+              {/* Refresh */}
+              <RefreshButton
+                onRefresh={refetch}
+                loading={loading}
+                variant="emerald"
+              />
             </div>
           </div>
 

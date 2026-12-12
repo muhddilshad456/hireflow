@@ -4,6 +4,7 @@ import { getAllCompanyRequests } from "../../services/adminServices";
 import { Ico } from "../../../../assets/icons/CompanyIcons";
 import { Pagination } from "../../shared/components/Pagination";
 import { useNavigate } from "react-router-dom";
+import { RefreshButton } from "../../../shared/components/RefreshButton";
 
 type CompanyFilterType = "All" | "Pending" | "Approved" | "Rejected";
 
@@ -20,28 +21,33 @@ export function CompanyEditReqManagement() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<CompanyFilterType>("All");
   const [page, setPage] = useState(1);
+  const [refreshing, setRefreshing] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
   const limit = 2;
 
   const navigate = useNavigate();
 
-  useEffect(() => {
-    async function fetchCompanies() {
-      try {
-        const result = await getAllCompanyRequests(
-          page,
-          limit,
-          debouncedSearch,
-          filter,
-          "UPDATE",
-        );
-        setRequests(result.data.verificationRequests);
-        setTotalPages(result.data.totalPages);
-        console.log(result);
-      } catch (error: any) {
-        console.log(error.response?.data);
-      }
+  async function fetchCompanies() {
+    try {
+      setRefreshing(true);
+      const result = await getAllCompanyRequests(
+        page,
+        limit,
+        debouncedSearch,
+        filter,
+        "UPDATE",
+      );
+      setRequests(result.data.verificationRequests);
+      setTotalPages(result.data.totalPages);
+      console.log(result);
+    } catch (error: any) {
+      console.log(error.response?.data);
+    } finally {
+      setRefreshing(false);
     }
+  }
+
+  useEffect(() => {
     fetchCompanies();
   }, [page, debouncedSearch, filter]);
 
@@ -82,11 +88,14 @@ export function CompanyEditReqManagement() {
             className="w-full pl-9 pr-4 py-[7px] text-[13px] bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 transition-all placeholder:text-gray-400"
           />
         </div>
-        <FilterDropdown<CompanyFilterType>
-          value={filter}
-          options={["All", "Pending", "Approved", "Rejected"]}
-          onChange={setFilter}
-        />
+        <div className="flex items-center gap-3">
+          <FilterDropdown<CompanyFilterType>
+            value={filter}
+            options={["All", "Pending", "Approved", "Rejected"]}
+            onChange={setFilter}
+          />
+          <RefreshButton onRefresh={fetchCompanies} loading={refreshing} />
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { createJobApi } from "../services/jobServices";
 import { getJobsApi } from "../../../../shared/services/jobService";
 import { useNavigate } from "react-router-dom";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type JobStatus = "OPEN" | "CLOSED" | "FILLED";
@@ -249,6 +250,8 @@ interface FilterBarProps {
   categoryFilter: string;
   onCategoryFilter: (v: string) => void;
   handleOpenAddJobModal: () => void;
+  onRefresh: () => void;
+  loading: boolean;
 }
 
 const FilterBar = ({
@@ -257,6 +260,8 @@ const FilterBar = ({
   categoryFilter,
   onCategoryFilter,
   handleOpenAddJobModal,
+  onRefresh,
+  loading,
 }: FilterBarProps) => (
   <div className="flex flex-col sm:flex-row gap-3 mb-6">
     {/* Search */}
@@ -306,6 +311,8 @@ const FilterBar = ({
       <option value="SALES">SALES</option>
       <option value="OTHER">OTHER</option>
     </select>
+
+    <RefreshButton onRefresh={onRefresh} loading={loading} variant="emerald" />
 
     {/* Add button */}
     <button
@@ -402,13 +409,17 @@ export default function JobManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [jobModalOpen, setJobModalOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refetch = () => setRefreshKey((prev) => prev + 1);
 
   const handleCreateJob = async (jobFormData: JobFormData) => {
     try {
       const result = await createJobApi(jobFormData);
       console.log("result of job creation : ", result);
       toast.success("Job created");
-      getJobs();
+      refetch();
       setJobModalOpen(false);
       return true;
     } catch (error: any) {
@@ -420,6 +431,8 @@ export default function JobManagement() {
 
   const getJobs = async () => {
     try {
+      setLoading(true);
+
       const result = await getJobsApi({
         search: debouncedSearch,
         status: statusFilter,
@@ -427,11 +440,13 @@ export default function JobManagement() {
         page: currentPage,
         limit: 4,
       });
-      console.log(result);
+
       setJobs(result.data.data);
       setTotalPages(result.data.totalPages);
     } catch (error: any) {
       console.log(error?.response?.data);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -452,7 +467,7 @@ export default function JobManagement() {
 
   useEffect(() => {
     getJobs();
-  }, [categoryFilter, statusFilter, debouncedSearch, currentPage]);
+  }, [categoryFilter, statusFilter, debouncedSearch, currentPage, refreshKey]);
 
   return (
     <>
@@ -477,6 +492,8 @@ export default function JobManagement() {
         categoryFilter={categoryFilter}
         onCategoryFilter={setCategoryFilter}
         handleOpenAddJobModal={openJobModal}
+        onRefresh={refetch}
+        loading={loading}
       />
 
       {/* Job list */}

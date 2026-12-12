@@ -10,6 +10,7 @@ import {
 import type { Job } from "../../../../types/jobTypes";
 import { useNavigate } from "react-router-dom";
 import { ConfirmationModal } from "../../shared/components/ConfirmationModal";
+import { RefreshButton } from "../../../shared/components/RefreshButton";
 
 type CompanyFilterType = "All" | "Active" | "Blocked";
 type UserFilterType = "All" | "Active" | "Blocked";
@@ -23,6 +24,7 @@ export function JobManagement() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [confirmJob, setConfirmJob] = useState<Job | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const navigate = useNavigate();
 
@@ -30,6 +32,7 @@ export function JobManagement() {
 
   const fetchJobs = async () => {
     try {
+      setRefreshing(true);
       setLoading(true);
       console.log("status in fetch jobs : ", status);
       const res = await getJobsApi({ page, limit, search, status });
@@ -40,6 +43,7 @@ export function JobManagement() {
       console.error(error?.response?.message);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -76,10 +80,10 @@ export function JobManagement() {
   return (
     <div className="space-y-5">
       {/* Header */}
+      <h1 className="text-xl md:text-2xl font-bold text-violet-600 tracking-tight">
+        Job Management
+      </h1>
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl md:text-2xl font-bold text-violet-600 tracking-tight">
-          Job Management
-        </h1>
         <div className="relative w-full max-w-xs">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
             <Ico.Search />
@@ -91,11 +95,14 @@ export function JobManagement() {
             className="w-full pl-9 pr-4 py-[7px] text-[13px] bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 transition-all placeholder:text-gray-400"
           />
         </div>
-        <FilterDropdown<CompanyFilterType>
-          value={status}
-          options={["All", "Active", "Blocked"]}
-          onChange={setStatus}
-        />
+        <div className="flex items-center gap-3">
+          <FilterDropdown<CompanyFilterType>
+            value={status}
+            options={["All", "Active", "Blocked"]}
+            onChange={setStatus}
+          />
+          <RefreshButton onRefresh={fetchJobs} loading={refreshing} />
+        </div>
       </div>
 
       {/* Table */}

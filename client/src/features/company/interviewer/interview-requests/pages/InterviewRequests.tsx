@@ -8,6 +8,7 @@ import {
   updateInterviewRequestDecision,
 } from "../services/interviewReqServices";
 import toast from "react-hot-toast";
+import { RefreshButton } from "../../../../shared/components/RefreshButton";
 
 const LIMIT = 6;
 
@@ -116,6 +117,9 @@ export function InterviewRequestsPage() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [declineTargetId, setDeclineTargetId] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refetch = () => setRefreshKey((prev) => prev + 1);
 
   const fetchRequests = async () => {
     setLoading(true);
@@ -139,7 +143,7 @@ export function InterviewRequestsPage() {
   useEffect(() => {
     fetchRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, page]);
+  }, [status, page, refreshKey]);
 
   useEffect(() => {
     setPage(1);
@@ -181,17 +185,25 @@ export function InterviewRequestsPage() {
           Interview Requests
         </h1>
 
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 sm:w-auto"
-        >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 sm:flex-none sm:w-auto"
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <RefreshButton
+            onRefresh={refetch}
+            loading={loading}
+            variant="emerald"
+          />
+        </div>
       </div>
 
       {/* List */}

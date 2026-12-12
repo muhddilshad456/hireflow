@@ -5,6 +5,7 @@ import { FilterDropdown } from "../../shared/components/Filter";
 import { Pagination } from "../../shared/components/Pagination";
 import { Ico } from "../../../../assets/icons/CompanyIcons";
 import { ConfirmationModal } from "../../shared/components/ConfirmationModal";
+import { RefreshButton } from "../../../shared/components/RefreshButton";
 
 type UserFilterType = "All" | "Active" | "Blocked";
 type AccountStatus = "Active" | "Blocked";
@@ -25,11 +26,13 @@ export function UserManagement() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [confirmUser, setConfirmUser] = useState<UserItem | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const limit = 4;
 
   const fetchUsers = async () => {
     try {
+      setRefreshing(true);
       setLoading(true);
       const res = await getUsersApi(page, limit, search, filter);
       console.log(res);
@@ -39,6 +42,7 @@ export function UserManagement() {
       console.error(error);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -75,10 +79,10 @@ export function UserManagement() {
   return (
     <div className="space-y-5">
       {/* Header */}
+      <h1 className="text-xl md:text-2xl font-bold text-violet-600 tracking-tight">
+        User Management
+      </h1>
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl md:text-2xl font-bold text-violet-600 tracking-tight">
-          User Management
-        </h1>
         <div className="relative w-full max-w-xs">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
             <Ico.Search />
@@ -90,11 +94,14 @@ export function UserManagement() {
             className="w-full pl-9 pr-4 py-[7px] text-[13px] bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 transition-all placeholder:text-gray-400"
           />
         </div>
-        <FilterDropdown<UserFilterType>
-          value={filter}
-          options={["All", "Active", "Blocked"]}
-          onChange={setFilter}
-        />
+        <div className="flex items-center gap-3">
+          <FilterDropdown<UserFilterType>
+            value={filter}
+            options={["All", "Active", "Blocked"]}
+            onChange={setFilter}
+          />
+          <RefreshButton onRefresh={fetchUsers} loading={refreshing} />
+        </div>
       </div>
 
       {/* Table */}

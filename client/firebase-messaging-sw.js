@@ -11,10 +11,12 @@ firebase.initializeApp(__FIREBASE_CONFIG__);
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const notificationTitle = payload.notification?.title || "HireFlow";
+  console.log("Received FCM payload:", payload);
+
+  const notificationTitle = payload.data?.title || "HireFlow";
 
   const notificationOptions = {
-    body: payload.notification?.body || "",
+    body: payload.data?.body || "",
     icon: "/favicon.ico",
     data: payload.data || {},
   };

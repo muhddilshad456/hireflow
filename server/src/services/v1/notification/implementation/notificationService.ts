@@ -56,15 +56,17 @@ export class NotificationService implements INotificationService {
 
       const messaging = getMessaging(firebaseAdmin);
 
-      const result = await messaging.sendEachForMulticast({
-        tokens,
+      const messages = tokens.map((token) => ({
+        token,
         data: {
           title: payload.title,
           body: payload.message,
           link: payload.link ?? "",
           type: payload.type,
         },
-      });
+      }));
+
+      const result = await messaging.sendEach(messages);
 
       // Find invalid FCM tokens
       const invalidTokens: string[] = [];

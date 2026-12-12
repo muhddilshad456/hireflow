@@ -12,6 +12,7 @@ import { ResetPasswordDto } from "../../dtos/v1/auth/reset-password.dto";
 import { AcceptInviteDto } from "../../dtos/v1/company/admin/request-dtos/acceptInvitationDto";
 import { IEmailController } from "../../controllers/v1/auth/interface/IEmailController";
 import { IPasswordController } from "../../controllers/v1/auth/interface/IPasswordController";
+import { loginRateLimiter } from "../../middlewares/rateLimiter";
 
 const router = Router();
 
@@ -28,6 +29,7 @@ router.post(
 );
 router.post(
   "/login",
+  loginRateLimiter,
   validateDto(LoginDto),
   authController.login.bind(authController),
 );

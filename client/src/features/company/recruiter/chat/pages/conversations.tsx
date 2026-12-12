@@ -65,7 +65,7 @@ interface Conversation {
   applicationId: string;
   jobId: string;
   jobTitle: string;
-  candidate: ConversationParticipant;
+  candidate: ConversationParticipant | null;
   stage: ApplicationStageLabel;
   lastMessagePreview?: string;
   lastMessageAt?: string;
@@ -195,14 +195,14 @@ function ConversationListItem({
       }`}
     >
       <Avatar
-        name={conversation.candidate.name}
-        src={conversation.candidate.avatar}
+        name={conversation.candidate?.name ?? "Deleted user"}
+        src={conversation.candidate?.avatar}
       />
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-sm text-slate-900 truncate">
-            {conversation.candidate.name}
+            {conversation?.candidate?.name ?? "Deleted user"}
           </span>
           {conversation.lastMessageAt && (
             <span className="text-[11px] text-slate-400 flex-shrink-0">
@@ -457,20 +457,20 @@ function ChatWindow({
       <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
         <div className="flex items-center gap-3">
           <Avatar
-            name={conversation.candidate.name}
-            src={conversation.candidate.avatar}
+            name={conversation.candidate?.name ?? "Deleted user"}
+            src={conversation.candidate?.avatar}
             size={44}
           />
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-sm text-slate-900">
-                {conversation.candidate.name}
+                {conversation.candidate?.name ?? "Deleted user"}
               </h2>
               <StageBadge stage={conversation.stage} />
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
               {conversation.jobTitle}
-              {conversation.candidate.company
+              {conversation.candidate?.company
                 ? ` @ ${conversation.candidate.company}`
                 : ""}
             </p>
@@ -507,12 +507,14 @@ function ChatWindow({
             message={m}
             isOwn={m.senderId === currentUserId}
             senderName={
-              m.senderId === currentUserId ? "You" : conversation.candidate.name
+              m.senderId === currentUserId
+                ? "You"
+                : (conversation.candidate?.name ?? "Deleted user")
             }
             senderAvatar={
               m.senderId === currentUserId
                 ? undefined
-                : conversation.candidate.avatar
+                : conversation?.candidate?.avatar
             }
           />
         ))}
@@ -617,7 +619,9 @@ export function MessagesPage() {
   const filteredConversations = useMemo(
     () =>
       conversations.filter((c) =>
-        c.candidate.name.toLowerCase().includes(searchTerm.toLowerCase()),
+        (c.candidate?.name ?? "Deleted user")
+          .toLowerCase()
+          .includes(searchTerm.toLowerCase()),
       ),
     [conversations, searchTerm],
   );

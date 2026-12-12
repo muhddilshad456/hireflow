@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { getAllCompaniesApi } from "../services/adminCompanyServices";
 import { ConfirmationModal } from "../../shared/components/ConfirmationModal";
+import { RefreshButton } from "../../../shared/components/RefreshButton";
 
 type CompanyFilterType = "All" | "Active" | "Blocked";
 
@@ -29,6 +30,7 @@ export function CompanyManagement() {
   const [confirmCompany, setConfirmCompany] = useState<CompanyItem | null>(
     null,
   );
+  const [refreshing, setRefreshing] = useState(false);
 
   const navigate = useNavigate();
 
@@ -45,6 +47,7 @@ export function CompanyManagement() {
 
   const fetchCompanies = async () => {
     try {
+      setRefreshing(true);
       const result = await getAllCompaniesApi(
         page,
         limit,
@@ -56,6 +59,8 @@ export function CompanyManagement() {
       setTotalPages(result?.data?.result?.totalPages);
     } catch (error: any) {
       console.log(error?.response?.data);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -107,11 +112,14 @@ export function CompanyManagement() {
             className="w-full pl-9 pr-4 py-[7px] text-[13px] bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 transition-all placeholder:text-gray-400"
           />
         </div>
-        <FilterDropdown<CompanyFilterType>
-          value={filter}
-          options={["All", "Active", "Blocked"]}
-          onChange={setFilter}
-        />
+        <div className="flex items-center gap-3">
+          <FilterDropdown<CompanyFilterType>
+            value={filter}
+            options={["All", "Active", "Blocked"]}
+            onChange={setFilter}
+          />
+          <RefreshButton onRefresh={fetchCompanies} loading={refreshing} />
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
