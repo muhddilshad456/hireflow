@@ -1,4 +1,3 @@
-import { IceCreamBowl, LucidePanelRightInactive, PiIcon } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 // SVG Icon
