@@ -18,6 +18,7 @@ import {
 } from "../../../shared/servicces/SubscriptionServices";
 import CurrentPlanCard from "../components/PlanCard";
 import { useFCM } from "../../../../../context/FCMContext";
+import { useNavigate } from "react-router-dom";
 
 type VerificationStatus = "approved" | "pending" | "rejected" | "not_submitted";
 
@@ -86,6 +87,8 @@ export default function ProfilePage() {
     useState<SubscriptionStatusData | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planErr, setPlanErr] = useState(false);
+
+  const navigate = useNavigate();
 
   const { enableNotifications } = useFCM();
 
@@ -523,13 +526,23 @@ export default function ProfilePage() {
           </div>
 
           {/* Right column: Plan */}
-          <CurrentPlanCard
-            subscription={subscription}
-            loading={planLoading}
-            error={planErr}
-            onUpgrade={() => setSubConfrimOpen(true)}
-            onRetry={() => setSubConfrimOpen(true)}
-          />
+          {/* Right column: Plan */}
+          <div className="flex flex-col gap-3">
+            <CurrentPlanCard
+              subscription={subscription}
+              loading={planLoading}
+              error={planErr}
+              onUpgrade={() => setSubConfrimOpen(true)}
+              onRetry={() => setSubConfrimOpen(true)}
+            />
+
+            <button
+              onClick={() => navigate("/company/admin/transactions")}
+              className="rounded-full bg-green-600 px-1 py-2 text-sm font-bold text-white hover:bg-green-700 transition"
+            >
+              History
+            </button>
+          </div>
         </div>
       </div>
 

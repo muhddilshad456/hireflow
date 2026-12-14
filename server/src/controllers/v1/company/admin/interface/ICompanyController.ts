@@ -45,4 +45,9 @@ export interface ICompanyController {
     res: Response,
     next: NextFunction,
   ): Promise<void>;
+  getCompanyTransactions(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
 }

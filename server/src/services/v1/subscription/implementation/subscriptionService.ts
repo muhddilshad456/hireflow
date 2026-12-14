@@ -14,15 +14,22 @@ import { BadRequestError } from "../../../../errors/bad-request.error";
 import {
   CHECKOUT_CANCEL_URL,
   CHECKOUT_SUCCESS_URL,
+  PLAN_DURATION_DAYS,
   stripe,
   STRIPE_PRICE_ID,
 } from "../../../../config/stripe";
 import {
   ISubscription,
   SubscriptionStatus,
-} from "../../../../models/company/subscription.model";
+} from "../../../../models/subscription/subscription.model";
 import { ISubscriptionService } from "../interface/ISubscriptionService";
 import { SubscriptionStatusResult } from "../../../../interfaces/subscription/subscription";
+import {
+  TransactionStatus,
+  TransactionType,
+} from "../../../../models/subscription/transaction.model";
+import { Types } from "mongoose";
+import { ITransactionRepository } from "../../../../repositories/subscription/interface/ITransactionRepository";
 
 export interface CheckoutSessionResult {
   sessionId: string;
@@ -37,6 +44,8 @@ export class SubscriptionService implements ISubscriptionService {
     private _companyRepository: ICompanyRepository,
     @inject(TYPES.SubscriptionRepository)
     private _subscriptionRepository: ISubscriptionRepository,
+    @inject(TYPES.TransactionRepository)
+    private _transactionRepository: ITransactionRepository,
     @inject(TYPES.Logger) private _logger: Logger,
   ) {}
 
@@ -73,6 +82,23 @@ export class SubscriptionService implements ISubscriptionService {
     }
 
     return { user, company };
+  }
+
+  private async handlePaymentFailed(
+    intent: Stripe.PaymentIntent,
+  ): Promise<void> {
+    const { companyId, userId, type } = intent.metadata;
+    if (!companyId || !userId) return;
+
+    await this._transactionRepository.saveFailed(intent.id, {
+      companyId: new Types.ObjectId(companyId),
+      userId: new Types.ObjectId(userId),
+      amount: intent.amount,
+      currency: intent.currency,
+      type: type as TransactionType,
+      status: TransactionStatus.FAILED,
+      failureReason: intent.last_payment_error?.message,
+    });
   }
 
   private async resolveEffectiveStatus(
@@ -113,7 +139,7 @@ export class SubscriptionService implements ISubscriptionService {
   private async handleCheckoutCompleted(
     session: Stripe.Checkout.Session,
   ): Promise<void> {
-    if (session.mode !== "subscription") return;
+    if (session.mode !== "payment") return;
 
     if (session.payment_status !== "paid") {
       this._logger.warn({
@@ -124,7 +150,6 @@ export class SubscriptionService implements ISubscriptionService {
       return;
     }
 
-    // Set when the checkout session was created
     const companyId =
       session.client_reference_id ?? session.metadata?.companyId;
     if (!companyId) {
@@ -140,60 +165,41 @@ export class SubscriptionService implements ISubscriptionService {
       this._logger.error({
         event: "STRIPE_WEBHOOK_COMPANY_NOT_FOUND",
         companyId,
-        sessionId: session.id,
       });
       return;
     }
 
-    const stripeSubscriptionId =
-      typeof session.subscription === "string"
-        ? session.subscription
-        : session.subscription?.id;
-    const stripeCustomerId =
-      typeof session.customer === "string"
-        ? session.customer
-        : session.customer?.id;
-
-    if (!stripeSubscriptionId) {
-      this._logger.error({
-        event: "STRIPE_WEBHOOK_NO_SUBSCRIPTION_ID",
-        sessionId: session.id,
-      });
-      return;
-    }
-
-    const subscription =
-      await stripe.subscriptions.retrieve(stripeSubscriptionId);
-    const item = subscription.items.data[0] as unknown as {
-      current_period_start?: number;
-      current_period_end?: number;
-    };
-    const periodStart: number | undefined =
-      item?.current_period_start ??
-      (subscription as unknown as { current_period_start?: number })
-        .current_period_start;
-    const periodEnd: number | undefined =
-      item?.current_period_end ??
-      (subscription as unknown as { current_period_end?: number })
-        .current_period_end;
-
-    if (!periodStart || !periodEnd) {
-      throw new Error("Stripe subscription has no billing period"); // 500 -> Stripe retries
-    }
+    const startDate = new Date(session.created * 1000); // Stripe uses seconds
+    const endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + PLAN_DURATION_DAYS);
 
     await this._subscriptionRepository.upsertByCompanyId(companyId, {
       status: SubscriptionStatus.ACTIVE,
-      startDate: new Date(periodStart * 1000),
-      endDate: new Date(periodEnd * 1000),
-      stripeCustomerId,
-      stripeSubscriptionId,
+      startDate,
+      endDate,
+      stripeCustomerId:
+        typeof session.customer === "string"
+          ? session.customer
+          : session.customer?.id,
     });
 
-    this._logger.info({
-      event: "SUBSCRIPTION_ACTIVATED",
-      companyId,
-      stripeSubscriptionId,
+    const paymentIntentId =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent!.id;
+
+    await this._transactionRepository.saveSuccess(paymentIntentId, {
+      companyId: new Types.ObjectId(companyId),
+      userId: new Types.ObjectId(session.metadata!.userId),
+      amount: session.amount_total!,
+      currency: session.currency!,
+      type: session.metadata!.type as TransactionType,
+      status: TransactionStatus.SUCCESS,
+      stripeCheckoutSessionId: session.id,
+      paidAt: new Date(),
     });
+
+    this._logger.info({ event: "SUBSCRIPTION_ACTIVATED", companyId });
   }
 
   //* create checkout session
@@ -255,15 +261,18 @@ export class SubscriptionService implements ISubscriptionService {
       );
     }
 
+    // a subscription record exists only if they have paid before
+    const type = existing ? TransactionType.RENEWAL : TransactionType.INITIAL;
+
     try {
       const session = await stripe.checkout.sessions.create({
-        mode: "subscription",
+        mode: "payment",
         line_items: [{ price: STRIPE_PRICE_ID, quantity: 1 }],
         customer_email: user.email,
-        // Used by the webhook later to know which company paid
         client_reference_id: companyId,
-        metadata: { companyId, userId },
-        subscription_data: { metadata: { companyId, userId } },
+        customer_creation: "always",
+        metadata: { companyId, userId, type },
+        payment_intent_data: { metadata: { companyId, userId, type } },
         success_url: CHECKOUT_SUCCESS_URL,
         cancel_url: CHECKOUT_CANCEL_URL,
       });
@@ -292,6 +301,13 @@ export class SubscriptionService implements ISubscriptionService {
           event.data.object as Stripe.Checkout.Session,
         );
         break;
+
+      case "payment_intent.payment_failed":
+        await this.handlePaymentFailed(
+          event.data.object as Stripe.PaymentIntent,
+        );
+        break;
+
       default:
         this._logger.info({ event: "STRIPE_EVENT_IGNORED", type: event.type });
     }

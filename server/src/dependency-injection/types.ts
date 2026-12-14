@@ -40,6 +40,7 @@ export const TYPES = {
   NotificationService: Symbol.for("NotificationService"),
   WishlistService: Symbol.for("WishlistService"),
   CounterService: Symbol.for("CounterService"),
+  TransactionService: Symbol.for("TransactionService"),
   //repository
   UserRepository: Symbol.for("UserRepository"),
   CompanyVerRepository: Symbol.for("CompanyVerRepository"),
@@ -60,6 +61,7 @@ export const TYPES = {
   DashboardRepository: Symbol.for("DashboardRepository"),
   WishlistRepository: Symbol.for("WishlistRepository"),
   CounterRepository: Symbol.for("CounterRepository"),
+  TransactionRepository: Symbol.for("TransactionRepository"),
   //other
   EmailService: Symbol.for("EmailService"),
   RedisService: Symbol.for("RedisService"),

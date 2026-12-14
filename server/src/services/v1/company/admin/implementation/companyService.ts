@@ -28,7 +28,7 @@ import { CompanyVerificationMapper } from "../../../../../mapper/company/admin/v
 import { ICompanyRepository } from "../../../../../repositories/company/interface/ICompanyRepository";
 import { CompanyAdminDashboard } from "../../../../../interfaces/company/admin/dashboard";
 import { IJobRepository } from "../../../../../repositories/job/interface/IJobRepository";
-import { SubscriptionStatus } from "../../../../../models/company/subscription.model";
+import { SubscriptionStatus } from "../../../../../models/subscription/subscription.model";
 import { UnauthorizedError } from "../../../../../errors/unauthorized.error";
 import { VALIDATION_MESSAGES } from "../../../../../constants/messages/validation";
 import { DASHBOARD_MESSAGES } from "../../../../../constants/messages/dashboard/dashboard";

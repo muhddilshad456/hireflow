@@ -4,7 +4,7 @@ import {
   InterviewCounts,
   UpcomingInterviewRow,
 } from "../implementation/dashboardRepository";
-import { ISubscription } from "../../../models/company/subscription.model";
+import { ISubscription } from "../../../models/subscription/subscription.model";
 import { RecruiterJob } from "../../../interfaces/company/recruiter/recruiter";
 import {
   PendingVerificationRow,

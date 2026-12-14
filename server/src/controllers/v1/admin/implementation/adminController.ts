@@ -8,10 +8,14 @@ import { VerificationType } from "../../../../models/company/company.verificatio
 import { AuthRequest } from "../../../../middlewares/auth.middleware";
 import { ADMIN_MESSAGES } from "../../../../constants/messages/admin/admin";
 import { DASHBOARD_MESSAGES } from "../../../../constants/messages/dashboard/dashboard";
+import { TRANSACTION_MESSAGES } from "../../../../constants/messages/transaction";
+import { ITransactionService } from "../../../../services/v1/subscription/interface/ITransactionService";
 
 export class AdminController implements IAdminController {
   constructor(
     @inject(TYPES.AdminService) private _adminService: IAdminService,
+    @inject(TYPES.TransactionService)
+    private _transactionService: ITransactionService,
   ) {}
   //* get all verification request
   async getAllCompanyVerificationReq(
@@ -159,6 +163,26 @@ export class AdminController implements IAdminController {
       const result = await this._adminService.getDashboard();
 
       ResponseHandler.success(res, DASHBOARD_MESSAGES.FETCHED, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get transaction history
+  async getAllTransactions(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await this._transactionService.getAllTransactions(
+        req.query,
+      );
+
+      ResponseHandler.success(
+        res,
+        TRANSACTION_MESSAGES.TRANSACTION_HISTORY_FETCHED,
+        result,
+      );
     } catch (error) {
       next(error);
     }

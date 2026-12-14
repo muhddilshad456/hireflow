@@ -75,5 +75,12 @@ router.patch(
   verifyAccessToken,
   companyController.cancelInvitation.bind(companyController),
 );
+//* get transactions
+router.get(
+  "/transactions",
+  verifyAccessToken,
+  roleGuard([UserRole.COMPANY_ADMIN]),
+  companyController.getCompanyTransactions.bind(companyController),
+);
 
 export default router;

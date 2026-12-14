@@ -8,7 +8,7 @@ import {
   ISubscription,
   SubscriptionModel,
   SubscriptionStatus,
-} from "../../../models/company/subscription.model";
+} from "../../../models/subscription/subscription.model";
 import { RecruiterJob } from "../../../interfaces/company/recruiter/recruiter";
 import { InterviewModel } from "../../../models/interview/interview";
 import { JobStageModel } from "../../../models/job/job.stage.model";

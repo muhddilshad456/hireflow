@@ -63,6 +63,8 @@ import { WishlistService } from "../services/v1/wishlist/implementation/wishlist
 import { WishlistController } from "../controllers/v1/wishlist/implementation/wishlistController";
 import { CounterRepository } from "../repositories/counter/implementation/counterRepository";
 import { CounterService } from "../services/v1/counter/implementation/counterService";
+import { TransactionService } from "../services/v1/subscription/implementation/transactionService";
+import { TransactionRepository } from "../repositories/subscription/implementation/transactionRepository";
 
 const container = new Container();
 
@@ -90,6 +92,7 @@ container.bind(TYPES.NotificationRepository).to(NotificationRepository);
 container.bind(TYPES.DashboardRepository).to(DashboardRepository);
 container.bind(TYPES.WishlistRepository).to(WishlistRepository);
 container.bind(TYPES.CounterRepository).to(CounterRepository);
+container.bind(TYPES.TransactionRepository).to(TransactionRepository);
 //services
 container.bind(TYPES.AuthService).to(AuthService);
 container.bind(TYPES.AuthEmailService).to(AuthEmailService);
@@ -110,6 +113,7 @@ container.bind(TYPES.SubscriptionService).to(SubscriptionService);
 container.bind(TYPES.NotificationService).to(NotificationService);
 container.bind(TYPES.WishlistService).to(WishlistService);
 container.bind(TYPES.CounterService).to(CounterService);
+container.bind(TYPES.TransactionService).to(TransactionService);
 ///////////////////
 container.bind(TYPES.EmailService).to(EmailService);
 container.bind(TYPES.RedisService).to(RedisService);

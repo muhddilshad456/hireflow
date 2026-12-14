@@ -2,7 +2,7 @@ import { injectable } from "inversify";
 import {
   ISubscription,
   SubscriptionModel,
-} from "../../../models/company/subscription.model";
+} from "../../../models/subscription/subscription.model";
 import { ISubscriptionRepository } from "../interface/ISubscriptionRepository";
 import { BaseRepository } from "../../base/implementation/base.repository";
 

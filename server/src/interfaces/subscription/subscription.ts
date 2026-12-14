@@ -1,4 +1,4 @@
-import { SubscriptionStatus } from "../../models/company/subscription.model";
+import { SubscriptionStatus } from "../../models/subscription/subscription.model";
 
 export interface CheckoutSessionResult {
   sessionId: string;

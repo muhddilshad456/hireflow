@@ -69,5 +69,10 @@ router.get(
   roleGuard([UserRole.ADMIN]),
   adminController.getDashboard.bind(adminController),
 );
-
+router.get(
+  "/transactions",
+  verifyAccessToken,
+  roleGuard([UserRole.ADMIN]),
+  adminController.getAllTransactions.bind(adminController),
+);
 export default router;

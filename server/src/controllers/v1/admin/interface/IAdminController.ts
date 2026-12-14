@@ -34,4 +34,9 @@ export interface IAdminController {
     next: NextFunction,
   ): Promise<void>;
   getDashboard(req: Request, res: Response, next: NextFunction): Promise<void>;
+  getAllTransactions(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
 }

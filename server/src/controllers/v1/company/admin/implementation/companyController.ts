@@ -12,11 +12,15 @@ import { UserRole } from "../../../../../constants/roles";
 import { INVITATION_MESSAGES } from "../../../../../constants/messages/invitation/invitation";
 import { RECRUITER_MESSAGES } from "../../../../../constants/messages/company/recruiter/recruiter";
 import { INTERVIEWER_MESSAGES } from "../../../../../constants/messages/company/interviewer/interviewer";
+import { TRANSACTION_MESSAGES } from "../../../../../constants/messages/transaction";
+import { ITransactionService } from "../../../../../services/v1/subscription/interface/ITransactionService";
 
 @injectable()
 export class CompanyController implements ICompanyController {
   constructor(
     @inject(TYPES.CompanyService) private _companyService: ICompanyService,
+    @inject(TYPES.TransactionService)
+    private _transactionService: ITransactionService,
   ) {}
   //* create verify request
   async createVerifyRequest(
@@ -221,6 +225,29 @@ export class CompanyController implements ICompanyController {
       ResponseHandler.success(
         res,
         INVITATION_MESSAGES.INVITATION_CANCELLED,
+        result,
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get transactions
+  async getCompanyTransactions(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const userId = req.user?.userId as string;
+
+      const result = await this._transactionService.getCompanyTransactions(
+        userId!,
+        req.query,
+      );
+
+      ResponseHandler.success(
+        res,
+        TRANSACTION_MESSAGES.TRANSACTION_HISTORY_FETCHED,
         result,
       );
     } catch (error) {

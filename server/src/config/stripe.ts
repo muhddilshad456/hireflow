@@ -16,6 +16,7 @@ if (!frontendUrl) throw new Error("FRONTEND_URL is not set");
 export const stripe = new Stripe(secretKey);
 export const STRIPE_PRICE_ID = priceId;
 export const STRIPE_WEBHOOK_SECRET = webhookSecret;
+export const PLAN_DURATION_DAYS = 365; // change to the length you want
 
 // Hard-coded for now (move to env / CLIENT_URL later)
 export const CHECKOUT_SUCCESS_URL = `${frontendUrl}/company/admin/subscription/success?session_id={CHECKOUT_SESSION_ID}`;

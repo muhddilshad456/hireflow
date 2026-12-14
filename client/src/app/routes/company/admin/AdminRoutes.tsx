@@ -12,6 +12,7 @@ import NotificationsPage from "../../../../features/shared/pages/NotificationPag
 import { RecruiterManagement } from "../../../../features/company/admin/recruiter-management/pages/RecruiterManagement";
 import { InterviewerManagement } from "../../../../features/company/admin/interviewer-management/pages/InterviewerManagement";
 import { JobManagement } from "../../../../features/company/admin/job-management/pages/Jobs";
+import { CompanyTransactions } from "../../../../features/company/admin/transactions/pages/Transactions";
 
 const AdminRoutes = () => {
   return (
@@ -49,6 +50,7 @@ const AdminRoutes = () => {
             element={<SubscriptionCancelPage />}
           />
           <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="transactions" element={<CompanyTransactions />} />
         </Route>
       </Route>
     </Routes>

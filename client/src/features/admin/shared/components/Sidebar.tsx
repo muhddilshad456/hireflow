@@ -1,3 +1,4 @@
+import { IceCreamBowl, LucidePanelRightInactive, PiIcon } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 // SVG Icon
@@ -102,6 +103,11 @@ const NAV = [
   },
   { path: "/admin/users", label: "User Management", icon: <IcoUser /> },
   { path: "/admin/jobs", label: "Job Management", icon: <IcoJob /> },
+  {
+    path: "/admin/transactions",
+    label: "Transactions",
+    icon: <IcoClose />,
+  },
 ];
 
 export function Sidebar({

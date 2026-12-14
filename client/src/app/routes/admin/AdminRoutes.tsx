@@ -17,6 +17,7 @@ import { JobManagement } from "../../../features/admin/job-management/pages/JobM
 import NotificationsPage from "../../../features/shared/pages/NotificationPage";
 import AdminProfilePage from "../../../features/admin/profile/pages/AdminProfilePage";
 import { Dashboard } from "../../../features/admin/dashboard/pages/DashBoard";
+import { TransactionManagement } from "../../../features/admin/transactions/pages/Transactions";
 
 const AdminRoutes = () => {
   return (
@@ -52,6 +53,7 @@ const AdminRoutes = () => {
               element={<CompanyDetailsReview />}
             />
             <Route path="users" element={<UserManagement />} />
+            <Route path="transactions" element={<TransactionManagement />} />
             <Route path="jobs" element={<JobManagement />} />
             <Route path="job/:id" element={<JobDetailsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
