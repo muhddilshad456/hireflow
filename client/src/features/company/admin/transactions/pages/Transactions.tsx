@@ -65,6 +65,13 @@ export function CompanyTransactions() {
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const handleResetFilters = () => {
+    setStatus("");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  };
+
   useEffect(() => {
     let ignore = false;
 
@@ -177,6 +184,12 @@ export function CompanyTransactions() {
               }}
               className={dateClass}
             />
+            <button
+              onClick={handleResetFilters}
+              className="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-full transition-colors whitespace-nowrap"
+            >
+              Reset Filters
+            </button>
           </div>
         </div>
 

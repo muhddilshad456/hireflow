@@ -42,6 +42,13 @@ export function TransactionManagement() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  const handleResetFilters = () => {
+    setFilter("All");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  };
+
   const fetchTransactions = async () => {
     try {
       setRefreshing(true);
@@ -106,6 +113,13 @@ export function TransactionManagement() {
           />
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleResetFilters}
+            className="px-3 py-2 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Reset Filters
+          </button>
+
           <FilterDropdown<StatusFilterType>
             value={filter}
             options={["All", "Success", "Failed"]}
@@ -114,6 +128,7 @@ export function TransactionManagement() {
               setPage(1);
             }}
           />
+
           <RefreshButton onRefresh={fetchTransactions} loading={refreshing} />
         </div>
       </div>

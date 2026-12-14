@@ -4,7 +4,7 @@ import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getProfileApi } from "../services/profileService";
-import { Building2 } from "lucide-react";
+import { Building2, HistoryIcon } from "lucide-react";
 import { VerifyForm } from "../../dashboard/components/VerifyReqForm";
 import {
   getStatusApi,
@@ -183,19 +183,20 @@ export default function ProfilePage() {
     console.log("result of status fetch : ", result);
   }
 
-  useEffect(() => {
-    async function fetchSubscriptionStatus() {
-      setPlanLoading(true);
-      try {
-        const result = await getSubscriptionStatus();
-        setSubscription(result?.data);
-      } catch (error: any) {
-        console.log(error?.response);
-        setPlanErr(true);
-      } finally {
-        setPlanLoading(false);
-      }
+  async function fetchSubscriptionStatus() {
+    setPlanLoading(true);
+    try {
+      const result = await getSubscriptionStatus();
+      setSubscription(result?.data);
+    } catch (error: any) {
+      console.log(error?.response);
+      setPlanErr(true);
+    } finally {
+      setPlanLoading(false);
     }
+  }
+
+  useEffect(() => {
     fetchSubscriptionStatus();
   }, []);
 
@@ -270,9 +271,9 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-5">
           {/* Left column */}
-          <div className="lg:col-span-2 flex flex-col gap-5">
+          <div className="min-w-0 flex flex-col gap-5">
             {/* Basic Info Card */}
             <div className="bg-white rounded-2xl shadow-sm overflow-hidden border border-gray-100">
               {/* Banner */}
@@ -526,23 +527,22 @@ export default function ProfilePage() {
           </div>
 
           {/* Right column: Plan */}
-          {/* Right column: Plan */}
-          <div className="flex flex-col gap-3">
+          <aside className="min-w-0 flex flex-col gap-3 lg:self-start lg:sticky lg:top-6 [&>*]:w-full [&>*]:max-w-none">
             <CurrentPlanCard
               subscription={subscription}
               loading={planLoading}
               error={planErr}
               onUpgrade={() => setSubConfrimOpen(true)}
-              onRetry={() => setSubConfrimOpen(true)}
+              onRetry={fetchSubscriptionStatus}
             />
-
             <button
               onClick={() => navigate("/company/admin/transactions")}
-              className="rounded-full bg-green-600 px-1 py-2 text-sm font-bold text-white hover:bg-green-700 transition"
+              className="flex items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white py-3 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50"
             >
-              History
+              <HistoryIcon className="w-4 h-4" />
+              Transaction history
             </button>
-          </div>
+          </aside>
         </div>
       </div>
 
