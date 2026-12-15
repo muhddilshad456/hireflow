@@ -165,6 +165,7 @@ export class ConversationService implements IConversationService {
         await this._messageRepository.getUnreadCountsByConversation(
           list.map((c) => c._id),
           "user",
+          actorId,
         );
 
       const countMap = new Map(counts.map((c) => [c._id.toString(), c.count]));
