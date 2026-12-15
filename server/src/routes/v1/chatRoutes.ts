@@ -83,4 +83,14 @@ router.get(
   },
 );
 
+router.delete(
+  "/conversations/:id/messages/:messageId",
+  verifyAccessToken,
+  (req, res, next) => {
+    container
+      .get<IMessageController>(TYPES.MessageController)
+      .deleteMessage(req, res, next);
+  },
+);
+
 export default router;

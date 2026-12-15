@@ -16,10 +16,14 @@ export class MessageRepository
 
   async findByConversation(
     conversationId: Types.ObjectId,
+    viewerId: Types.ObjectId,
     cursor?: Types.ObjectId,
     limit = 30,
   ): Promise<MessageEntity[]> {
-    const query: QueryFilter<IMessage> = { conversationId };
+    const query: QueryFilter<IMessage> = {
+      conversationId,
+      deletedFor: { $ne: viewerId }, // hides "deleted for me"
+    };
     if (cursor) query._id = { $lt: cursor };
     return MessageModel.find(query).sort({ _id: 1 }).limit(limit).lean();
   }
@@ -36,16 +40,44 @@ export class MessageRepository
   async getUnreadCountsByConversation(
     conversationIds: Types.ObjectId[],
     senderRole: "company_recruiter" | "user",
-  ): Promise<{ _id: Types.ObjectId; count: number }[]> {
+    recipientId: Types.ObjectId,
+  ) {
     return MessageModel.aggregate([
       {
         $match: {
           conversationId: { $in: conversationIds },
           senderRole,
           isRead: false,
+          deletedAt: { $exists: false },
+          deletedFor: { $ne: recipientId },
         },
       },
       { $group: { _id: "$conversationId", count: { $sum: 1 } } },
     ]);
+  }
+  async markDeletedForEveryone(messageId: Types.ObjectId): Promise<void> {
+    await MessageModel.updateOne(
+      { _id: messageId, deletedAt: { $exists: false } },
+      {
+        $set: { deletedAt: new Date() },
+        $unset: { content: "", attachment: "" },
+      },
+    );
+  }
+
+  async addDeletedFor(
+    messageId: Types.ObjectId,
+    userId: Types.ObjectId,
+  ): Promise<void> {
+    await MessageModel.updateOne(
+      { _id: messageId },
+      { $addToSet: { deletedFor: userId } },
+    );
+  }
+
+  async findLastByConversation(
+    conversationId: Types.ObjectId,
+  ): Promise<MessageEntity | null> {
+    return MessageModel.findOne({ conversationId }).sort({ _id: -1 }).lean();
   }
 }

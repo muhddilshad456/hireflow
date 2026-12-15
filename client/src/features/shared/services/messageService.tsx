@@ -56,3 +56,15 @@ export const getApplicationUnreadCount = (applicationId: string) =>
       `/${CHAT_BASE_ROUTE}/conversations/application/${applicationId}/unread-count`,
     )
     .then((res) => res.data);
+
+export const deleteMessage = (
+  conversationId: string,
+  messageId: string,
+  scope: "me" | "everyone",
+) =>
+  api.delete(
+    `/${CHAT_BASE_ROUTE}/conversations/${conversationId}/messages/${messageId}`,
+    {
+      params: { scope },
+    },
+  );

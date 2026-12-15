@@ -13,3 +13,8 @@ export interface MessageEntity {
   isRead: boolean;
   createdAt?: Date;
 }
+
+export interface MessageDeletedPayload {
+  conversationId: string;
+  messageId: string;
+}

@@ -8,6 +8,7 @@ import { AuthRequest } from "../../../../../middlewares/auth.middleware";
 import { MSG_MESSAGES } from "../../../../../constants/messages/chat/msg";
 import { IMessageService } from "../../../../../services/v1/chat/message/interface/IMessageService";
 import { SenderRole } from "../../../../../interfaces/chat/message";
+import { BadRequestError } from "../../../../../errors/bad-request.error";
 
 @injectable()
 export class MessageController implements IMessageController {
@@ -100,6 +101,32 @@ export class MessageController implements IMessageController {
         new Types.ObjectId(req.params.applicationId as string),
       );
       ResponseHandler.success(res, "Unread count fetched", { count });
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* delete message
+  async deleteMessage(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id, messageId } = req.params as { id: string; messageId: string };
+      const scope = req.query.scope;
+      if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(messageId)) {
+        throw new BadRequestError("Invalid id");
+      }
+      if (scope !== "me" && scope !== "everyone") {
+        throw new BadRequestError("scope must be 'me' or 'everyone'");
+      }
+      await this._messageService.deleteMessage({
+        conversationId: new Types.ObjectId(id),
+        messageId: new Types.ObjectId(messageId),
+        userId: new Types.ObjectId(req.user!.userId),
+        scope,
+      });
+      ResponseHandler.success(res, "Message deleted", {});
     } catch (error) {
       next(error);
     }

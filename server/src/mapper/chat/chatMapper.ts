@@ -5,6 +5,7 @@ import type {
 } from "../../interfaces/chat/conversation";
 import { MessageEntity, SenderRole } from "../../interfaces/chat/message";
 import { IFile } from "../../interfaces/file/file";
+import { UploadedAsset } from "../../types/cloudinary";
 
 export class ChatMapper {
   static toNewConversationEntity(params: {
@@ -24,12 +25,17 @@ export class ChatMapper {
     };
   }
 
-  static toChatAttachmentEntity(file: Express.Multer.File, url: string) {
+  static toChatAttachmentEntity(
+    file: Express.Multer.File,
+    asset: UploadedAsset,
+  ): IFile {
     return {
-      url,
+      url: asset.url,
       name: file.originalname,
       type: file.mimetype,
       size: file.size,
+      publicId: asset.publicId,
+      resourceType: asset.resourceType,
     };
   }
 

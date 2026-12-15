@@ -8,12 +8,17 @@ import {
   Ban,
   MessageSquareOff,
   ArrowLeft,
+  FileText,
+  X,
+  Loader2,
 } from "lucide-react";
+import EmojiPicker, { type EmojiClickData } from "emoji-picker-react";
 import {
   getConversations,
   getMessages,
   markConversationAsRead,
   sendMessage,
+  deleteMessage,
 } from "../../../../shared/services/messageService";
 import { useSocket } from "../../../../../context/SocketContext";
 import { useSelector } from "react-redux";
@@ -49,6 +54,7 @@ interface ChatMessage {
   attachment?: MessageAttachment;
   isRead: boolean;
   createdAt: string;
+  deletedAt?: string;
 }
 
 interface ConversationParticipant {
@@ -73,6 +79,19 @@ interface Conversation {
   isActive: boolean;
 }
 
+type DeleteScope = "me" | "everyone";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // must match the backend multer limit
+const ALLOWED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
 /* ================= UTILS ================= */
 
 function formatRelativeTime(isoDate: string): string {
@@ -88,6 +107,24 @@ function formatRelativeTime(isoDate: string): string {
   const days = Math.floor(hours / 24);
   return `${days}d`;
 }
+
+const formatSize = (b: number) =>
+  b < 1024
+    ? `${b} B`
+    : b < 1048576
+      ? `${Math.round(b / 1024)} KB`
+      : `${(b / 1048576).toFixed(1)} MB`;
+
+const markDeleted = (m: ChatMessage): ChatMessage => ({
+  ...m,
+  content: undefined,
+  attachment: undefined,
+  deletedAt: new Date().toISOString(),
+});
+
+// same rule the backend uses for lastMessagePreview
+const previewOf = (m: ChatMessage) =>
+  m.content ? Array.from(m.content).slice(0, 100).join("") : "📎 Attachment";
 
 /* ================= AVATAR ================= */
 
@@ -293,16 +330,44 @@ function MessageBubble({
   isOwn,
   senderName,
   senderAvatar,
+  canDelete,
+  onDelete,
 }: {
   message: ChatMessage;
   isOwn: boolean;
   senderName: string;
   senderAvatar?: string;
+  canDelete: boolean;
+  onDelete: (messageId: string, scope: DeleteScope) => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirming(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuOpen]);
+
+  const isDeleted = !!message.deletedAt;
+  const isImage = message.attachment?.type.startsWith("image/");
   const time = new Date(message.createdAt).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  const choose = (scope: DeleteScope) => {
+    setMenuOpen(false);
+    setConfirming(false);
+    onDelete(message._id, scope);
+  };
 
   return (
     <div className={`flex items-end gap-2 ${isOwn ? "flex-row-reverse" : ""}`}>
@@ -312,26 +377,103 @@ function MessageBubble({
         className={`flex flex-col max-w-[75%] sm:max-w-[60%] ${isOwn ? "items-end" : "items-start"}`}
       >
         <div
-          className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-            isOwn
-              ? "bg-blue-600 text-white rounded-br-sm"
-              : "bg-slate-100 text-slate-800 rounded-bl-sm"
-          }`}
+          className={`flex items-center gap-1 ${isOwn ? "flex-row-reverse" : ""}`}
         >
-          {message.content && <p>{message.content}</p>}
+          <div
+            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+              isDeleted
+                ? "bg-slate-50 text-slate-400 italic border border-slate-200"
+                : isOwn
+                  ? "bg-blue-600 text-white rounded-br-sm"
+                  : "bg-slate-100 text-slate-800 rounded-bl-sm"
+            }`}
+          >
+            {isDeleted ? (
+              <p>🚫 This message was deleted</p>
+            ) : (
+              <>
+                {message.content && (
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.content}
+                  </p>
+                )}
 
-          {message.attachment && (
-            <a
-              href={message.attachment.url}
-              target="_blank"
-              rel="noreferrer"
-              className={`flex items-center gap-2 mt-1.5 text-xs underline ${
-                isOwn ? "text-blue-100" : "text-blue-600"
-              }`}
-            >
-              <Paperclip className="w-3.5 h-3.5" />
-              {message.attachment.name}
-            </a>
+                {message.attachment && isImage && (
+                  <a
+                    href={message.attachment.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <img
+                      src={message.attachment.url}
+                      alt={message.attachment.name}
+                      className="mt-1.5 rounded-lg max-h-60 object-cover"
+                    />
+                  </a>
+                )}
+
+                {message.attachment && !isImage && (
+                  <a
+                    href={message.attachment.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`flex items-center gap-2 mt-1.5 text-xs underline ${
+                      isOwn ? "text-blue-100" : "text-blue-600"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{message.attachment.name}</span>
+                    <span className="opacity-70 no-underline">
+                      ({formatSize(message.attachment.size)})
+                    </span>
+                  </a>
+                )}
+              </>
+            )}
+          </div>
+
+          {!isDeleted && canDelete && (
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Message options"
+                className="p-1 text-slate-300 hover:text-slate-600"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  className={`absolute z-10 top-full mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-xs ${
+                    isOwn ? "right-0" : "left-0"
+                  }`}
+                >
+                  <button
+                    onClick={() => choose("me")}
+                    className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700"
+                  >
+                    Delete for me
+                  </button>
+
+                  {isOwn &&
+                    (confirming ? (
+                      <button
+                        onClick={() => choose("everyone")}
+                        className="w-full text-left px-3 py-2 bg-red-50 text-red-600 font-medium hover:bg-red-100"
+                      >
+                        Confirm: delete for everyone
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setConfirming(true)}
+                        className="w-full text-left px-3 py-2 hover:bg-slate-50 text-red-600"
+                      >
+                        Delete for everyone
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -350,29 +492,120 @@ function MessageInput({
   onSend,
 }: {
   disabled?: boolean;
-  onSend: (content: string, file?: File) => void;
+  onSend: (content: string, file?: File) => Promise<boolean>;
 }) {
   const [value, setValue] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
 
-  const handleSend = () => {
-    if (!value.trim() || disabled) return;
-    onSend(value.trim());
-    setValue("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
+  const emojiWrapRef = useRef<HTMLDivElement>(null);
+
+  // image preview for the pending file
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  // close emoji picker on outside click
+  useEffect(() => {
+    if (!showEmoji) return;
+    const close = (e: MouseEvent) => {
+      if (!emojiWrapRef.current?.contains(e.target as Node))
+        setShowEmoji(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [showEmoji]);
+
+  const canSend = !disabled && !sending && (value.trim().length > 0 || !!file);
+
+  const handleSend = async () => {
+    if (!canSend) return;
+    setSending(true);
+    const ok = await onSend(value.trim(), file ?? undefined);
+    setSending(false);
+    if (ok) {
+      setValue("");
+      setFile(null);
+      setError(null);
+    }
   };
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) onSend("", file);
+    const picked = e.target.files?.[0];
     e.target.value = "";
+    if (!picked) return;
+    if (!ALLOWED_MIME_TYPES.includes(picked.type)) {
+      setError("Unsupported file type. Use an image, PDF or Word document.");
+      return;
+    }
+    if (picked.size > MAX_FILE_SIZE) {
+      setError("File is too large (max 10 MB).");
+      return;
+    }
+    setError(null);
+    setFile(picked);
+  };
+
+  const insertEmoji = ({ emoji }: EmojiClickData) => {
+    const el = textRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    setValue(value.slice(0, start) + emoji + value.slice(end));
+    const pos = start + emoji.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(pos, pos);
+    });
   };
 
   return (
     <div className="border-t border-slate-100 p-3">
+      {file && (
+        <div className="flex items-center gap-2 mb-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {previewUrl ? (
+            <img
+              src={previewUrl}
+              alt=""
+              className="w-10 h-10 rounded object-cover"
+            />
+          ) : (
+            <FileText className="w-5 h-5 text-blue-500" />
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-slate-700 truncate">{file.name}</p>
+            <p className="text-[10px] text-slate-400">
+              {formatSize(file.size)}
+            </p>
+          </div>
+          <button
+            onClick={() => setFile(null)}
+            disabled={sending}
+            aria-label="Remove attachment"
+            className="text-slate-400 hover:text-slate-600 disabled:opacity-40"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {error && <p className="text-xs text-red-500 mb-2">{error}</p>}
+
       <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
         <button
           onClick={() => fileInputRef.current?.click()}
-          disabled={disabled}
+          disabled={disabled || sending}
+          aria-label="Attach file"
           className="text-slate-400 hover:text-slate-600 disabled:opacity-40"
         >
           <Paperclip className="w-4.5 h-4.5" />
@@ -381,10 +614,12 @@ function MessageInput({
           ref={fileInputRef}
           type="file"
           hidden
+          accept={ALLOWED_MIME_TYPES.join(",")}
           onChange={handleFilePick}
         />
 
         <input
+          ref={textRef}
           value={value}
           disabled={disabled}
           onChange={(e) => setValue(e.target.value)}
@@ -395,26 +630,49 @@ function MessageInput({
             }
           }}
           placeholder={
-            disabled ? "This conversation is closed" : "Type a message..."
+            disabled
+              ? "This conversation is closed"
+              : file
+                ? "Add a caption (optional)"
+                : "Type a message..."
           }
           className="flex-1 bg-transparent text-sm outline-none disabled:cursor-not-allowed"
         />
 
-        <button className="text-slate-400 hover:text-slate-600">
-          <Smile className="w-4.5 h-4.5" />
-        </button>
+        <div className="relative" ref={emojiWrapRef}>
+          <button
+            onClick={() => setShowEmoji((s) => !s)}
+            disabled={disabled}
+            aria-label="Add emoji"
+            className="text-slate-400 hover:text-slate-600 disabled:opacity-40"
+          >
+            <Smile className="w-4.5 h-4.5" />
+          </button>
+          {showEmoji && (
+            <div className="absolute bottom-full right-0 mb-2 z-20">
+              <EmojiPicker
+                onEmojiClick={insertEmoji}
+                width={300}
+                height={380}
+                lazyLoadEmojis
+              />
+            </div>
+          )}
+        </div>
 
         <button
           onClick={handleSend}
-          disabled={disabled || !value.trim()}
+          disabled={!canSend}
+          aria-label="Send"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-blue-600 text-white disabled:opacity-40 hover:bg-blue-700 transition-colors"
         >
-          <Send className="w-4 h-4" />
+          {sending ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Send className="w-4 h-4" />
+          )}
         </button>
       </div>
-      <p className="text-[10px] text-slate-300 mt-1.5 text-center">
-        Press Enter to send, Shift + Enter for new line
-      </p>
     </div>
   );
 }
@@ -426,14 +684,18 @@ function ChatWindow({
   messages,
   currentUserId,
   typingLabel,
+  chatError,
   onSend,
+  onDelete,
   onCloseConversation,
 }: {
   conversation: Conversation | null;
   messages: ChatMessage[];
   currentUserId: string;
   typingLabel?: string;
-  onSend: (content: string, file?: File) => void;
+  chatError?: string | null;
+  onSend: (content: string, file?: File) => Promise<boolean>;
+  onDelete: (messageId: string, scope: DeleteScope) => void;
   onCloseConversation?: () => void;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -516,6 +778,8 @@ function ChatWindow({
                 ? undefined
                 : conversation?.candidate?.avatar
             }
+            canDelete={conversation.isActive}
+            onDelete={onDelete}
           />
         ))}
 
@@ -528,6 +792,11 @@ function ChatWindow({
         <div ref={bottomRef} />
       </div>
 
+      {chatError && (
+        <p className="px-5 py-2 text-xs text-red-500 border-t border-slate-100">
+          {chatError}
+        </p>
+      )}
       <MessageInput disabled={!conversation.isActive} onSend={onSend} />
     </div>
   );
@@ -545,6 +814,7 @@ export function MessagesPage() {
   >();
   const [searchTerm, setSearchTerm] = useState("");
   const [showChatOnMobile, setShowChatOnMobile] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
 
   const socket = useSocket();
   const currentUserId = useSelector((state: RootState) => state.auth.user?.id);
@@ -557,6 +827,28 @@ export function MessagesPage() {
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+
+  // de-duplicate by _id (REST response and socket event can both deliver the same message)
+  const addMessage = (msg: ChatMessage) =>
+    setMessagesByConversation((prev) => {
+      const list = prev[msg.conversationId] ?? [];
+      if (list.some((m) => m._id === msg._id)) return prev;
+      return { ...prev, [msg.conversationId]: [...list, msg] };
+    });
+
+  // keep the sidebar preview in sync without refetching
+  const bumpPreview = (msg: ChatMessage) =>
+    setConversations((prev) =>
+      prev.map((c) =>
+        c._id === msg.conversationId
+          ? {
+              ...c,
+              lastMessagePreview: previewOf(msg),
+              lastMessageAt: msg.createdAt,
+            }
+          : c,
+      ),
+    );
 
   const markActiveRead = (id: string) => {
     markConversationAsRead(id)
@@ -635,6 +927,7 @@ export function MessagesPage() {
   const handleSelect = (conversation: Conversation) => {
     setActiveConversationId(conversation._id);
     setShowChatOnMobile(true);
+    setChatError(null);
   };
 
   useEffect(() => {
@@ -657,15 +950,23 @@ export function MessagesPage() {
     markActiveRead(activeConversationId);
 
     const handleNewMessage = (message: ChatMessage) => {
-      setMessagesByConversation((prev) => ({
-        ...prev,
-        [message.conversationId]: [
-          ...(prev[message.conversationId] ?? []),
-          message,
-        ],
-      }));
+      addMessage(message);
+      bumpPreview(message);
       if (message.senderId !== currentUserId)
         markActiveRead(message.conversationId);
+    };
+
+    const handleMessageDeleted = (p: {
+      conversationId: string;
+      messageId: string;
+    }) => {
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [p.conversationId]: (prev[p.conversationId] ?? []).map((m) =>
+          m._id === p.messageId ? markDeleted(m) : m,
+        ),
+      }));
+      refreshConversations(); // backend resets the preview if it was the last message
     };
 
     const handleSocketError = (err: { message: string }) => {
@@ -673,48 +974,77 @@ export function MessagesPage() {
     };
 
     socket.on("message:new", handleNewMessage);
+    socket.on("message:deleted", handleMessageDeleted);
     socket.on("error", handleSocketError);
 
     return () => {
       socket.emit("conversation:leave", activeConversationId);
       socket.off("message:new", handleNewMessage);
+      socket.off("message:deleted", handleMessageDeleted);
       socket.off("error", handleSocketError);
     };
-  }, [activeConversationId, socket]);
+  }, [activeConversationId, socket, currentUserId]);
 
-  const handleSend = async (content: string, file?: File) => {
-    if (!activeConversationId) return;
+  const handleSend = async (content: string, file?: File): Promise<boolean> => {
+    if (!activeConversationId) return false;
+    setChatError(null);
 
     if (file) {
       try {
         const result = await sendMessage(activeConversationId, content, file);
-        setMessagesByConversation((prev) => ({
-          ...prev,
-          [activeConversationId]: [
-            ...(prev[activeConversationId] ?? []),
-            result.data,
-          ],
-        }));
+        addMessage(result.data);
+        bumpPreview(result.data);
+        return true;
       } catch (error: any) {
         console.error(
           "sendMessage (attachment) failed:",
           error?.response?.data ?? error,
         );
+        setChatError(
+          error?.response?.data?.message ??
+            "Failed to send attachment. Please try again.",
+        );
+        return false;
       }
-      return;
     }
 
-    if (!content.trim()) return;
+    if (!content.trim()) return false;
 
     if (!socket || !socket.connected) {
-      console.warn("Cannot send — socket not connected yet");
-      return;
+      setChatError("You're offline. Please wait for the connection to return.");
+      return false;
     }
 
     socket.emit("message:send", {
       conversationId: activeConversationId,
       content: content.trim(),
     });
+    return true;
+  };
+
+  const handleDelete = async (messageId: string, scope: DeleteScope) => {
+    if (!activeConversationId) return;
+    const conversationId = activeConversationId;
+    setChatError(null);
+    try {
+      await deleteMessage(conversationId, messageId, scope);
+      setMessagesByConversation((prev) => {
+        const list = prev[conversationId] ?? [];
+        return {
+          ...prev,
+          [conversationId]:
+            scope === "me"
+              ? list.filter((m) => m._id !== messageId)
+              : list.map((m) => (m._id === messageId ? markDeleted(m) : m)),
+        };
+      });
+      if (scope === "everyone") refreshConversations();
+    } catch (error: any) {
+      console.error(error?.response ?? error);
+      setChatError(
+        error?.response?.data?.message ?? "Couldn't delete the message.",
+      );
+    }
   };
 
   return (
@@ -753,7 +1083,9 @@ export function MessagesPage() {
             conversation={activeConversation}
             messages={activeMessages}
             currentUserId={currentUserId!}
+            chatError={chatError}
             onSend={handleSend}
+            onDelete={handleDelete}
           />
         </div>
       </div>

@@ -31,4 +31,10 @@ export interface IMessageService {
     userId: Types.ObjectId,
     applicationId: Types.ObjectId,
   ): Promise<number>;
+  deleteMessage(params: {
+    conversationId: Types.ObjectId;
+    messageId: Types.ObjectId;
+    userId: Types.ObjectId;
+    scope: "me" | "everyone";
+  }): Promise<void>;
 }

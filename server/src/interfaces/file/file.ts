@@ -3,4 +3,6 @@ export interface IFile {
   name: string;
   type: string;
   size: number;
+  publicId?: string;
+  resourceType?: "image" | "video" | "raw";
 }

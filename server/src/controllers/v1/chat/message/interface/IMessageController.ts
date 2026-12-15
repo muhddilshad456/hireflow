@@ -23,4 +23,9 @@ export interface IMessageController {
     res: Response,
     next: NextFunction,
   ): Promise<void>;
+  deleteMessage(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
 }

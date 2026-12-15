@@ -19,6 +19,7 @@ import { MessageEntity } from "../../../../../interfaces/chat/message";
 import { IChatEventPublisher } from "../../../../../events/chat/interface/IChatEventPublisher";
 import { UnreadUpdatePayload } from "../../../../../interfaces/chat/conversation";
 import { INotificationService } from "../../../notification/interface/INotificationService";
+import { UploadedAsset } from "../../../../../types/cloudinary";
 
 @injectable()
 export class MessageService implements IMessageService {
@@ -48,6 +49,7 @@ export class MessageService implements IMessageService {
         this._messageRepository.getUnreadCountsByConversation(
           [convo._id],
           otherRole,
+          receiverId,
         ),
         isRecruiter
           ? this.getUnreadConversationCountForJob(receiverId, convo.jobId)
@@ -102,37 +104,53 @@ export class MessageService implements IMessageService {
     content?: string;
     attachment?: Express.Multer.File;
   }): Promise<IMessage> {
-    if (!params.content && !params.attachment) {
+    const content = params.content?.trim();
+    if (!content && !params.attachment)
       throw new BadRequestError(MSG_MESSAGES.MESSAGE_EMPTY);
-    }
 
     const convo = await this.assertActiveParticipant(
       params.conversationId,
       params.senderId,
     );
 
-    let uploadedAttachement;
-
+    let uploaded: UploadedAsset | undefined;
+    let attachmentEntity;
     if (params.attachment) {
-      const url = await this._cloudinaryService.uploadFile(
+      uploaded = await this._cloudinaryService.uploadAttachment(
         params.attachment,
         "message-attachments",
       );
-      uploadedAttachement = ChatMapper.toChatAttachmentEntity(
+      attachmentEntity = ChatMapper.toChatAttachmentEntity(
         params.attachment,
-        url,
+        uploaded,
       );
     }
 
-    const entity = ChatMapper.toNewMessageEntity({
-      ...params,
-      attachment: uploadedAttachement,
-    });
-    const message = await this._messageRepository.create(entity);
+    let message: IMessage;
+    try {
+      message = await this._messageRepository.create(
+        ChatMapper.toNewMessageEntity({
+          ...params,
+          content,
+          attachment: attachmentEntity,
+        }),
+      );
+    } catch (error) {
+      // don't leave an orphaned file if the DB write fails
+      if (uploaded) {
+        await this._cloudinaryService
+          .deleteFile(uploaded.publicId, uploaded.resourceType)
+          .catch(() => undefined);
+      }
+      throw error;
+    }
 
+    const preview = content
+      ? Array.from(content).slice(0, 100).join("")
+      : "📎 Attachment";
     await this._conversationRepository.updateLastMessage(
       params.conversationId,
-      params.content?.slice(0, 100) ?? "📎 Attachment",
+      preview,
       message.createdAt ?? new Date(),
     );
 
@@ -172,6 +190,7 @@ export class MessageService implements IMessageService {
     const cursorId = cursor ? new Types.ObjectId(cursor) : undefined;
     return this._messageRepository.findByConversation(
       conversationId,
+      userId,
       cursorId,
       limit,
     );
@@ -204,6 +223,7 @@ export class MessageService implements IMessageService {
     const counts = await this._messageRepository.getUnreadCountsByConversation(
       ids,
       "user",
+      recruiterId,
     );
     return counts.length;
   }
@@ -221,7 +241,86 @@ export class MessageService implements IMessageService {
     const counts = await this._messageRepository.getUnreadCountsByConversation(
       [id],
       "company_recruiter",
+      userId,
     );
     return counts[0]?.count ?? 0;
+  }
+  //* delete message
+  async deleteMessage(params: {
+    conversationId: Types.ObjectId;
+    messageId: Types.ObjectId;
+    userId: Types.ObjectId;
+    scope: "me" | "everyone";
+  }): Promise<void> {
+    const { conversationId, messageId, userId, scope } = params;
+    const convo = await this.assertActiveParticipant(conversationId, userId);
+
+    const message = await this._messageRepository.findById(
+      messageId.toString(),
+    );
+    if (!message || !message.conversationId.equals(conversationId)) {
+      throw new NotFoundError(MSG_MESSAGES.MESSAGE_NOT_FOUND);
+    }
+
+    if (scope === "me") {
+      await this._messageRepository.addDeletedFor(messageId, userId);
+      if (!message.senderId.equals(userId))
+        await this.emitUnreadUpdate(convo, userId);
+      this._logger.info({
+        event: "MESSAGE_DELETED_FOR_ME",
+        conversationId,
+        messageId,
+        userId,
+      });
+      return;
+    }
+
+    if (!message.senderId.equals(userId)) {
+      throw new ForbiddenError(MSG_MESSAGES.MESSAGE_DELETE_FORBIDDEN);
+    }
+    if (message.deletedAt) return;
+
+    await this._messageRepository.markDeletedForEveryone(messageId);
+
+    if (message.attachment?.publicId) {
+      try {
+        await this._cloudinaryService.deleteFile(
+          message.attachment.publicId,
+          message.attachment.resourceType,
+        );
+      } catch (error) {
+        this._logger.warn({
+          event: "ATTACHMENT_DELETE_FAILED",
+          messageId,
+          error,
+        });
+      }
+    }
+
+    const last =
+      await this._messageRepository.findLastByConversation(conversationId);
+    if (last && last?._id?.equals(messageId)) {
+      await this._conversationRepository.updateLastMessage(
+        conversationId,
+        "🚫 This message was deleted",
+        last.createdAt ?? new Date(),
+      );
+    }
+
+    this._eventPublisher.publishMessageDeleted(conversationId.toString(), {
+      conversationId: conversationId.toString(),
+      messageId: messageId.toString(),
+    });
+    const recipientId = convo.recruiterId.equals(userId)
+      ? convo.userId
+      : convo.recruiterId;
+    await this.emitUnreadUpdate(convo, recipientId);
+
+    this._logger.info({
+      event: "MESSAGE_DELETED_FOR_EVERYONE",
+      conversationId,
+      messageId,
+      userId,
+    });
   }
 }

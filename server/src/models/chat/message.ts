@@ -11,9 +11,13 @@ export interface IMessage extends Document {
     name: string;
     type: string;
     size: number;
+    publicId?: string;
+    resourceType?: "image" | "video" | "raw";
   };
   isRead: boolean;
   createdAt: Date;
+  deletedAt?: Date;
+  deletedFor: Types.ObjectId[];
 }
 
 const messageSchema = new Schema<IMessage>(
@@ -32,12 +36,16 @@ const messageSchema = new Schema<IMessage>(
     },
     content: { type: String },
     attachment: {
-      url: String,
-      name: String,
-      type: String,
-      size: Number,
+      url: { type: String },
+      name: { type: String },
+      type: { type: String },
+      size: { type: Number },
+      publicId: { type: String },
+      resourceType: { type: String, enum: ["image", "video", "raw"] },
     },
     isRead: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: undefined },
+    deletedFor: [{ type: Schema.Types.ObjectId, ref: "User" }],
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
