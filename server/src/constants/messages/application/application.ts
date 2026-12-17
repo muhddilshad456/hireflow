@@ -62,4 +62,5 @@ export const APPLICATION_MESSAGES = {
   OFFER_LETTER_NOT_SENT: "The offer letter has not been sent yet",
   OFFER_ALREADY_RESPONDED: "The candidate has already responded to this offer",
   INVALID_OFFER_RESPONSE: "Response must be ACCEPTED or DECLINED",
+  ATTACHMENT_NOT_FOUND: "Attachment not found.",
 };

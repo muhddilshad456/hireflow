@@ -24,7 +24,7 @@ export function InterviewerInterviewPage() {
   const interviewId = id;
   const navigate = useNavigate();
   const socket = useSocket();
-  const myName = useAppSelector((state) => state.auth.user?.name) ?? "You"; // ⚠️ adjust if your auth slice differs
+  const myName = useAppSelector((state) => state.auth.user?.name) ?? "You";
 
   // ---------- interview details ----------
   const [data, setData] = useState<GetInterviewDetailsResponse | null>(null);

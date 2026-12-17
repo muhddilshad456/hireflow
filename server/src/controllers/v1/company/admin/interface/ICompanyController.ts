@@ -50,4 +50,14 @@ export interface ICompanyController {
     res: Response,
     next: NextFunction,
   ): Promise<void>;
+  getVerificationDocument(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
+  getCompanyDocument(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
 }

@@ -8,6 +8,28 @@ import { IJobApplicationStageRepository } from "../interface/IJobApplicationStag
 import { Types, PipelineStage } from "mongoose";
 import { INTERVIEW_STAGE_NAMES } from "../../../constants/interview/interview";
 
+export const DOCUMENT_VIEWS_EXPR = {
+  $concatArrays: [
+    {
+      $map: {
+        input: { $ifNull: ["$verificationDocuments", []] },
+        as: "d",
+        in: { id: "$$d.publicId", name: "$$d.name" },
+      },
+    },
+    {
+      $map: {
+        input: { $ifNull: ["$documents", []] },
+        as: "u",
+        in: {
+          id: "$$u", // legacy public file: the id is the url itself
+          name: { $arrayElemAt: [{ $split: ["$$u", "/"] }, -1] },
+        },
+      },
+    },
+  ],
+};
+
 @injectable()
 export class JobApplicationStageRepository
   extends BaseRepository<IJobApplicationStage>
@@ -314,7 +336,7 @@ export class JobApplicationStageRepository
       jobStageId: "$jobStageId",
       status: "$status",
       feedback: "$feedback",
-      documents: "$documents",
+      documents: DOCUMENT_VIEWS_EXPR,
       startedAt: "$startedAt",
       completedAt: "$completedAt",
       createdAt: "$createdAt",
@@ -325,7 +347,18 @@ export class JobApplicationStageRepository
       applicationStageProjection.interviewProgress = "$interviewProgress";
       applicationStageProjection.interviewRequest = "$interviewRequest";
     } else if (isOfferStage) {
-      applicationStageProjection.offerLetterUrl = "$offerLetterUrl";
+      applicationStageProjection.offerLetter = {
+        $cond: [
+          {
+            $or: [
+              { $ifNull: ["$offerLetter.publicId", false] },
+              { $ifNull: ["$offerLetterUrl", false] },
+            ],
+          },
+          { name: { $ifNull: ["$offerLetter.name", "Offer letter"] } },
+          null,
+        ],
+      };
       applicationStageProjection.offeredSalary = "$offeredSalary";
       applicationStageProjection.joiningDate = "$joiningDate";
       applicationStageProjection.offerSentAt = "$offerSentAt";
@@ -347,6 +380,8 @@ export class JobApplicationStageRepository
         "$assessmentResponseText";
       applicationStageProjection.assessmentResponseAttachmentUrl =
         "$assessmentResponseAttachmentUrl";
+      applicationStageProjection.assessmentResponseAttachment =
+        "$assessmentResponseAttachment";
       applicationStageProjection.assessmentSubmittedAt =
         "$assessmentSubmittedAt";
     }
@@ -360,6 +395,7 @@ export class JobApplicationStageRepository
         _id: "$application._id",
         userId: { _id: "$user._id", name: "$user.name", email: "$user.email" },
         resumeUrl: "$application.resumeUrl",
+        resume: "$application.resume",
         coverLetter: "$application.coverLetter",
         status: "$application.status",
         appliedAt: "$application.appliedAt",

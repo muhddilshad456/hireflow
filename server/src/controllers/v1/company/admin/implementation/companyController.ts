@@ -254,4 +254,38 @@ export class CompanyController implements ICompanyController {
       next(error);
     }
   }
+  //* get company documet
+  async getVerificationDocument(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await this._companyService.getVerificationDocumentUrl(
+        req.user?.userId as string,
+        req.user?.role as string,
+        req.params.verificationId as string,
+      );
+      ResponseHandler.success(res, "Document link generated", result);
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get com doc
+  async getCompanyDocument(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await this._companyService.getCompanyDocumentUrl(
+        req.user?.userId as string,
+        req.user?.role as string,
+        req.params.companyId as string,
+      );
+      ResponseHandler.success(res, "Document link generated", result);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

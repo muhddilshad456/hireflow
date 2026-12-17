@@ -7,12 +7,14 @@ export interface IMessage extends Document {
   senderRole: "company_recruiter" | "user";
   content?: string;
   attachment?: {
-    url: string;
+    url?: string;
     name: string;
     type: string;
     size: number;
     publicId?: string;
     resourceType?: "image" | "video" | "raw";
+    format?: string;
+    deliveryType?: "upload" | "authenticated";
   };
   isRead: boolean;
   createdAt: Date;
@@ -42,6 +44,8 @@ const messageSchema = new Schema<IMessage>(
       size: { type: Number },
       publicId: { type: String },
       resourceType: { type: String, enum: ["image", "video", "raw"] },
+      format: { type: String },
+      deliveryType: { type: String, enum: ["upload", "authenticated"] },
     },
     isRead: { type: Boolean, default: false },
     deletedAt: { type: Date, default: undefined },

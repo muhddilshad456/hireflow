@@ -510,6 +510,7 @@ export function Profile() {
   const getProfile = async () => {
     try {
       const result = await fetchProfile();
+      console.log("profile : ", result);
       setUser({
         id: result?.data?.user?.id,
         name: result?.data?.user?.name,

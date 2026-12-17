@@ -1,6 +1,7 @@
 import { injectable, inject } from "inversify";
 import {
   IProfileService,
+  UserProfileData,
   UserProfileResponse,
 } from "../interface/IProfileService";
 import { IUser } from "../../../../models/user.model";
@@ -22,6 +23,9 @@ import mongoose, { Types } from "mongoose";
 import { ProfileMapper } from "../../../../mapper/profile/profileMapper";
 import { ProfileArrayField } from "../../../../constants/profile/profile.constents";
 import { UPLOAD_MESSAGES } from "../../../../constants/messages/upload";
+import { UploadedAsset } from "../../../../types/cloudinary";
+
+type ResumeItem = IUserProfile["resumes"][number];
 
 @injectable()
 export class ProfileService implements IProfileService {
@@ -33,6 +37,31 @@ export class ProfileService implements IProfileService {
     private _cloudinaryService: ICloudinaryService,
     @inject(TYPES.Logger) private _logger: Logger,
   ) {}
+  //* helpers
+  private withResumeAccess(profile: IUserProfile | null) {
+    if (!profile) return null;
+
+    const plain = (
+      typeof profile.toObject === "function" ? profile.toObject() : profile
+    ) as IUserProfile;
+
+    return {
+      ...plain,
+      resumes: (plain.resumes ?? []).map(
+        (r: ResumeItem): ResumeItem =>
+          r.publicId && !r.url
+            ? {
+                ...r,
+                url: this._cloudinaryService.getSignedUrl({
+                  publicId: r.publicId,
+                  resourceType: r.resourceType,
+                  format: r.format ?? r.name.split(".").pop(),
+                }),
+              }
+            : r,
+      ),
+    };
+  }
   //* is profile complete
   private async updateProfileCompletion(userId: string): Promise<void> {
     const [user, profile] = await Promise.all([
@@ -99,7 +128,7 @@ export class ProfileService implements IProfileService {
         profilePicture: user.profilePicture,
         role: user.role,
       },
-      profile: profile ?? null,
+      profile: this.withResumeAccess(profile),
     };
   }
   //* update basic info
@@ -326,7 +355,7 @@ export class ProfileService implements IProfileService {
     userId: string,
     file: Express.Multer.File,
     title: string,
-  ): Promise<IUserProfile | null> {
+  ): Promise<UserProfileData | null> {
     if (!userId) {
       throw new UnauthorizedError(VALIDATION_MESSAGES.USER_ID_REQUIRED);
     }
@@ -344,38 +373,50 @@ export class ProfileService implements IProfileService {
       throw new BadRequestError(PROFILE_MESSAGES.RESUME_TITLE_REQUIRED);
     }
 
-    let uploaded;
-
+    let uploaded: UploadedAsset;
     try {
-      uploaded = await this._cloudinaryService.uploadFile(file, "resume");
+      uploaded = await this._cloudinaryService.uploadAttachment(file, "resume");
     } catch (_error) {
       throw new InternalServerError(UPLOAD_MESSAGES.UPLOAD_FAILED);
     }
 
     const resumeData = ProfileMapper.toResumeEntity(file, uploaded, title);
 
-    const existingProfile = await this._userProfileRepository.findOne({
-      userId,
-    });
-
     let result;
-
-    if (!existingProfile) {
-      const objId = new mongoose.Types.ObjectId(userId);
-      result = await this._userProfileRepository.create({
-        userId: objId,
-        resumes: [resumeData],
+    try {
+      const existingProfile = await this._userProfileRepository.findOne({
+        userId,
       });
-    } else {
-      result = await this._userProfileRepository.findOneAndUpdate(
-        { userId },
-        { $push: { resumes: resumeData } },
-      );
+      if (!existingProfile) {
+        result = await this._userProfileRepository.create({
+          userId: new mongoose.Types.ObjectId(userId),
+          resumes: [resumeData],
+        });
+      } else {
+        result = await this._userProfileRepository.findOneAndUpdate(
+          { userId },
+          { $push: { resumes: resumeData } },
+        );
+      }
+    } catch (error) {
+      // don't leave an orphaned private file if the DB write fails
+      await this._cloudinaryService
+        .deleteFile(
+          uploaded.publicId,
+          uploaded.resourceType,
+          uploaded.deliveryType,
+        )
+        .catch((e) =>
+          this._logger.warn({
+            event: "ORPHAN_RESUME_CLEANUP_FAILED",
+            error: e,
+          }),
+        );
+      throw error;
     }
 
     await this.updateProfileCompletion(userId);
-
-    return result;
+    return this.withResumeAccess(result);
   }
   //* delete resume
   async removeResume(userId: string, resumeId: string): Promise<boolean> {

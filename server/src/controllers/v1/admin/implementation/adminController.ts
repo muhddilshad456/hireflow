@@ -78,6 +78,7 @@ export class AdminController implements IAdminController {
       );
       ResponseHandler.success(res, "Company approved successfully.", result);
     } catch (error) {
+      console.log(error);
       next(error);
     }
   }
@@ -128,7 +129,7 @@ export class AdminController implements IAdminController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const id = req.query.id as string;
+      const id = req.params.id as string;
       const result = await this._adminService.getCompanyDetails(id);
       ResponseHandler.success(
         res,

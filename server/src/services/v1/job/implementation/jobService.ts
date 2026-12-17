@@ -41,6 +41,7 @@ import { MyApplicationSummary } from "../../../../interfaces/application/applica
 import { IWishlistRepository } from "../../../../repositories/wishlist/interface/IWishlistRepository";
 import { IJobWithFavorite } from "../../../../interfaces/job/job";
 import { ICounterService } from "../../counter/interface/ICounterService";
+import { UploadedAsset } from "../../../../types/cloudinary";
 
 @injectable()
 export class JobService implements IJobService {
@@ -179,7 +180,8 @@ export class JobService implements IJobService {
   async applyJob(
     userId: string,
     jobId: string,
-    data: { resumeUrl: string; coverLetter?: string },
+    data: { resumeId?: string; resumeUrl?: string; coverLetter?: string },
+    file?: Express.Multer.File,
   ): Promise<IJobApplication> {
     if (!userId) {
       this._logger.warn({
@@ -250,6 +252,46 @@ export class JobService implements IJobService {
       throw new ConflictError(JOB_MESSAGES.JOB_STAGE_NOT_FOUND);
     }
 
+    let uploaded: UploadedAsset | undefined;
+    let resume: IJobApplication["resume"];
+
+    if (file) {
+      // a different resume uploaded at apply time
+      uploaded = await this._cloudinaryService.uploadAttachment(
+        file,
+        "application-resumes",
+      );
+      resume = {
+        name: file.originalname,
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        format: uploaded.format,
+        deliveryType: uploaded.deliveryType,
+      };
+    } else {
+      // a resume already saved in the profile: looked up server-side, never trusted from the client
+      const picked = data.resumeId
+        ? profile.resumes.find((r) => r._id?.toString() === data.resumeId)
+        : profile.resumes.find(
+            (r) => !!data.resumeUrl && r.url === data.resumeUrl,
+          ); // old frontend, legacy public files only
+
+      if (!data.resumeId && !data.resumeUrl) {
+        throw new BadRequestError(PROFILE_MESSAGES.RESUME_REQUIRED);
+      }
+      if (!picked) throw new NotFoundError(PROFILE_MESSAGES.RESUME_NOT_FOUND);
+
+      resume = picked.publicId
+        ? {
+            name: picked.name,
+            publicId: picked.publicId,
+            resourceType: picked.resourceType,
+            format: picked.format,
+            deliveryType: picked.deliveryType,
+          }
+        : { name: picked.name, url: picked.url }; // legacy public resume
+    }
+
     const session = await mongoose.startSession();
 
     let application: IJobApplication | undefined;
@@ -267,7 +309,7 @@ export class JobService implements IJobService {
             applicationNumber,
             userId: new mongoose.Types.ObjectId(userId),
             jobId: new mongoose.Types.ObjectId(jobId),
-            resumeUrl: data.resumeUrl,
+            resume,
             coverLetter: data.coverLetter,
             status: "IN_PROGRESS",
           },
@@ -300,6 +342,22 @@ export class JobService implements IJobService {
         );
         return createdApplication;
       });
+    } catch (error) {
+      if (uploaded) {
+        await this._cloudinaryService
+          .deleteFile(
+            uploaded.publicId,
+            uploaded.resourceType,
+            uploaded.deliveryType,
+          )
+          .catch((e) =>
+            this._logger.warn({
+              event: "ORPHAN_APPLICATION_RESUME_CLEANUP_FAILED",
+              error: e,
+            }),
+          );
+      }
+      throw error;
     } finally {
       await session.endSession();
     }

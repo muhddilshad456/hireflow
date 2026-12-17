@@ -30,12 +30,13 @@ export class ChatMapper {
     asset: UploadedAsset,
   ): IFile {
     return {
-      url: asset.url,
       name: file.originalname,
       type: file.mimetype,
       size: file.size,
       publicId: asset.publicId,
       resourceType: asset.resourceType,
+      format: asset.format,
+      deliveryType: asset.deliveryType,
     };
   }
 

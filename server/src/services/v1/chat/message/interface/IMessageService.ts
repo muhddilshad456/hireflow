@@ -12,7 +12,7 @@ export interface IMessageService {
     senderRole: SenderRole;
     content?: string;
     attachment?: Express.Multer.File;
-  }): Promise<IMessage>;
+  }): Promise<MessageEntity>;
   getMessages(
     conversationId: Types.ObjectId,
     userId: Types.ObjectId,

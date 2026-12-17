@@ -8,8 +8,16 @@ export interface IJobApplication extends Document {
   jobId: Types.ObjectId;
   userId: Types.ObjectId;
 
-  resumeUrl: string;
+  resumeUrl?: string;
   coverLetter: string;
+  resume?: {
+    name: string;
+    url?: string;
+    publicId?: string;
+    resourceType?: "image" | "video" | "raw";
+    format?: string;
+    deliveryType?: "upload" | "authenticated";
+  };
 
   status: "IN_PROGRESS" | "REJECTED" | "SELECTED" | "WITHDRAWN";
 
@@ -42,11 +50,18 @@ const jobApplicationSchema = new Schema<IJobApplication>(
 
     resumeUrl: {
       type: String,
-      required: true,
     },
 
     coverLetter: {
       type: String,
+    },
+    resume: {
+      name: { type: String, required: true },
+      url: { type: String },
+      publicId: { type: String },
+      resourceType: { type: String, enum: ["image", "video", "raw"] },
+      format: { type: String },
+      deliveryType: { type: String, enum: ["upload", "authenticated"] },
     },
 
     status: {

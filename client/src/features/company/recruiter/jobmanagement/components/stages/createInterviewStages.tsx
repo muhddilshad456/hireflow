@@ -9,6 +9,7 @@ import { requestForInterview } from "../../services/interviewServices.tsx";
 import toast from "react-hot-toast";
 import { updateJobApplicationStage } from "../../services/jobServices.tsx";
 import { ApplicationStatusBadge } from "../../../shared/components/ApplicationStatusBadge.tsx";
+import { getApplicationResumeUrl } from "../../../../../shared/services/applicationService.tsx";
 
 interface InterviewStageConfig {
   title: string;
@@ -29,6 +30,21 @@ export function createInterviewStage(config: InterviewStageConfig) {
         </div>
       );
     }
+
+    const handleViewCV = async (applicationId?: string) => {
+      if (!applicationId) return;
+
+      const win = window.open("", "_blank");
+      try {
+        const result = await getApplicationResumeUrl(applicationId);
+        if (win) win.location.href = result.data.url;
+      } catch (err: any) {
+        win?.close();
+        toast.error(
+          err?.response?.data?.message ?? "Couldn't open the resume.",
+        );
+      }
+    };
 
     const handleRequestInterview = async (
       c: ApiStageCandidate,
@@ -105,6 +121,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                       }
                       fetchInterviewers={() => fetchInterviewersStub()}
                       hideSchedule
+                      onViewCV={handleViewCV}
                     />
                     <FinalResultCard candidate={c} />
                   </>
@@ -119,6 +136,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                       }
                       fetchInterviewers={() => fetchInterviewersStub()}
                       hideSchedule
+                      onViewCV={handleViewCV}
                     />
                     <InterviewResultCard
                       candidate={c}
@@ -140,6 +158,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                       }
                       fetchInterviewers={() => fetchInterviewersStub()}
                       hideSchedule
+                      onViewCV={handleViewCV}
                     />
                     <div className="rounded-lg border border-green-200 bg-green-50/50 p-3 text-sm">
                       <p className="font-semibold text-green-700">
@@ -168,6 +187,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                       }
                       fetchInterviewers={() => fetchInterviewersStub()}
                       hideSchedule
+                      onViewCV={handleViewCV}
                     />
                     <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
                       <span className="rounded-full bg-red-100 px-2.5 py-1 font-medium text-red-700">
@@ -188,6 +208,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                         handleRequestInterview(c, date, time, interviewerId)
                       }
                       fetchInterviewers={() => fetchInterviewersStub()}
+                      onViewCV={handleViewCV}
                     />
                   </>
                 ) : (
@@ -199,6 +220,7 @@ export function createInterviewStage(config: InterviewStageConfig) {
                       handleRequestInterview(c, date, time, interviewerId)
                     }
                     fetchInterviewers={() => fetchInterviewersStub()}
+                    onViewCV={handleViewCV}
                   />
                 )}
               </div>

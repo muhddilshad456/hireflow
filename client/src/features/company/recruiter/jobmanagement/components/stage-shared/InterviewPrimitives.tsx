@@ -53,8 +53,9 @@ export const CandidateHeader: React.FC<{
   experienceYears?: number;
   skills?: string[];
   resumeUrl?: string;
+  onViewCV?: () => void;
   onChat?: () => void;
-}> = ({ name, experienceYears, skills, resumeUrl, onChat }) => (
+}> = ({ name, experienceYears, skills, resumeUrl, onViewCV, onChat }) => (
   <div>
     <h3 className="text-sm font-semibold text-gray-900">{name}</h3>
     {(experienceYears || skills?.length) && (
@@ -66,11 +67,7 @@ export const CandidateHeader: React.FC<{
     )}
 
     <div className="mt-3 flex flex-wrap gap-2">
-      <PillButton
-        variant="secondary"
-        onClick={() => resumeUrl && window.open(resumeUrl, "_blank")}
-        disabled={!resumeUrl}
-      >
+      <PillButton variant="secondary" onClick={onViewCV}>
         <FileText className="h-3.5 w-3.5" /> View CV
       </PillButton>
       {onChat && (

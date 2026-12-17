@@ -7,6 +7,7 @@ import type { StageDetail } from "../StageRenderer";
 import { updateJobApplicationStage } from "../../services/jobServices";
 import { uploadOfferLetter } from "../../services/offerServices";
 import { ApplicationStatusBadge } from "../../../shared/components/ApplicationStatusBadge";
+import { getOfferLetterUrl } from "../../../../../shared/services/applicationService";
 
 interface StageComponentProps {
   stage: StageDetail;
@@ -55,8 +56,10 @@ const OfferStatusBadge = ({
 export function OfferStage({ stage }: StageComponentProps) {
   const { refetchJob } = useOutletContext<JobLayoutOutletContext>();
 
-  // Letter URLs uploaded in this session, so the card updates immediately
-  const [letterUrls, setLetterUrls] = useState<Record<string, string>>({});
+  const [uploadedLetters, setUploadedLetters] = useState<
+    Record<string, string>
+  >({});
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
@@ -77,7 +80,6 @@ export function OfferStage({ stage }: StageComponentProps) {
     fileInputRef.current?.click();
   };
 
-  // Uploads right after the file is chosen
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     const applicationStageId = uploadTargetRef.current;
@@ -88,9 +90,9 @@ export function OfferStage({ stage }: StageComponentProps) {
     setUploadingId(applicationStageId);
     try {
       const res = await uploadOfferLetter(applicationStageId, file);
-      setLetterUrls((prev) => ({
+      setUploadedLetters((prev) => ({
         ...prev,
-        [applicationStageId]: res.data.offerLetterUrl,
+        [applicationStageId]: res.data.offerLetter.name,
       }));
       toast.success("Offer letter uploaded.");
     } catch (err: any) {
@@ -99,6 +101,24 @@ export function OfferStage({ stage }: StageComponentProps) {
       );
     } finally {
       setUploadingId(null);
+    }
+  };
+
+  const handleViewLetter = async (applicationStageId: string) => {
+    if (openingId) return;
+    setOpeningId(applicationStageId);
+
+    const win = window.open("", "_blank"); // opened inside the click so popup blockers allow it
+    try {
+      const res = await getOfferLetterUrl(applicationStageId);
+      if (win) win.location.href = res.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(
+        err?.response?.data?.message ?? "Couldn't open the offer letter.",
+      );
+    } finally {
+      setOpeningId(null);
     }
   };
 
@@ -143,8 +163,9 @@ export function OfferStage({ stage }: StageComponentProps) {
 
           const name = c.application.userId?.name ?? "Unknown candidate";
           // ⚠️ offerLetterUrl / offerResponse must exist on your ApplicationStageDetail type
-          const letterUrl =
-            letterUrls[id] ?? c.applicationStage?.offerLetterUrl;
+          const letterName =
+            uploadedLetters[id] ?? c.applicationStage?.offerLetter?.name;
+          const hasLetter = !!letterName;
           const response = c.applicationStage?.offerResponse;
 
           const isOpen = c.status === "IN_PROGRESS";
@@ -178,24 +199,25 @@ export function OfferStage({ stage }: StageComponentProps) {
                   </p>
                 </div>
 
-                <OfferStatusBadge
-                  letterSent={!!letterUrl}
-                  response={response}
-                />
+                <OfferStatusBadge letterSent={hasLetter} response={response} />
               </div>
 
               {/* offer letter */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {letterUrl && (
-                  <a
-                    href={letterUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-blue-600 transition hover:bg-gray-50"
+                {hasLetter && (
+                  <button
+                    type="button"
+                    onClick={() => handleViewLetter(id)}
+                    disabled={openingId === id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-blue-600 transition hover:bg-gray-50 disabled:opacity-60"
                   >
-                    <FileText className="h-3.5 w-3.5" />
+                    {openingId === id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5" />
+                    )}
                     View offer letter
-                  </a>
+                  </button>
                 )}
 
                 {canUpload && (
@@ -212,7 +234,7 @@ export function OfferStage({ stage }: StageComponentProps) {
                     ) : (
                       <>
                         <Upload className="h-3.5 w-3.5" />
-                        {letterUrl
+                        {hasLetter
                           ? "Replace offer letter"
                           : "Upload offer letter"}
                       </>

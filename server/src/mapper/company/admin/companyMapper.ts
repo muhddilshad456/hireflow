@@ -1,7 +1,11 @@
 import { ICompanyVerification } from "../../../models/company/company.verification.model";
 import { ICompany } from "../../../models/company/company.model";
 import { ProfileResponseDto } from "../../../dtos/v1/company/admin/response-dto/companyProfileDto";
-import { IUserWithCompany } from "../../../types/userWithCompany";
+import {
+  IUserWithCompany,
+  UserWithCompanyView,
+} from "../../../types/userWithCompany";
+import { CompanyView } from "../../../services/v1/admin/implementation/adminService";
 
 export class CompanyMapper {
   static toCompanyEntity(request: ICompanyVerification) {
@@ -18,13 +22,14 @@ export class CompanyMapper {
       state: request.state,
       city: request.city,
       zip: request.zip,
-      document: request.document,
+      ...(request.documentFile && { documentFile: request.documentFile }),
+      ...(request.document && { document: request.document }),
       profilePicture: request.profilePicture ?? null,
     };
   }
   static toProfileResponse(
-    user: IUserWithCompany,
-    company?: ICompany,
+    user: UserWithCompanyView,
+    company?: CompanyView | null,
   ): ProfileResponseDto {
     return {
       basicDetails: {

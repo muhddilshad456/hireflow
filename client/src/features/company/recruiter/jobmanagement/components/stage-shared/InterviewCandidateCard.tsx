@@ -18,6 +18,7 @@ export const InterviewCandidateCard: React.FC<{
     interviewerId: string,
   ) => Promise<void>;
   fetchInterviewers: () => Promise<InterviewerInfo[]>;
+  onViewCV: (applicationId?: string) => void;
   onChat?: () => void;
   hideSchedule?: boolean;
 }> = ({
@@ -26,6 +27,7 @@ export const InterviewCandidateCard: React.FC<{
   scheduleButtonLabel,
   onRequestInterview,
   fetchInterviewers,
+  onViewCV,
   onChat,
   hideSchedule = false,
 }) => {
@@ -135,7 +137,7 @@ export const InterviewCandidateCard: React.FC<{
       <div className="flex-1">
         <CandidateHeader
           name={name}
-          resumeUrl={candidate.application?.resumeUrl}
+          onViewCV={() => onViewCV(candidate.application?._id)}
           onChat={onChat}
         />
         {body}

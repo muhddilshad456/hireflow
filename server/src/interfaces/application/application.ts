@@ -5,6 +5,10 @@ import { IJobApplicationStage } from "../../models/job-application/job.applicati
 import { IJob } from "../../models/job/job.model";
 import { InterviewStatus } from "../../models/interview/interview";
 
+type OfferLetterView<T> = Omit<T, "offerLetter"> & {
+  offerLetter: { name: string } | null;
+};
+
 export interface GetMyApplicationsFilters {
   search?: string;
   page: number;
@@ -19,7 +23,9 @@ export interface UpdateApplicationStageResult {
 
 export interface ApplicationStageDetailsResult {
   jobStage: IJobStage;
-  applicationStage: IJobApplicationStage | null;
+  applicationStage: OfferLetterView<
+    Omit<IJobApplicationStage, "offerLetterUrl">
+  > | null;
 }
 
 export interface InterviewBasicUser {
@@ -108,4 +114,9 @@ export interface MyApplicationSummary {
   _id: string;
   status: string;
   appliedAt: Date;
+}
+
+export interface VerificationDocumentView {
+  id: string;
+  name: string;
 }

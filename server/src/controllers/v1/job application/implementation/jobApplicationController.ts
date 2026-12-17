@@ -10,6 +10,7 @@ import { IJobApplicationService } from "../../../../services/v1/job application/
 import { APPLICATION_MESSAGES } from "../../../../constants/messages/application/application";
 import { DOCUMENT_VERIFICATION_MESSAGES } from "../../../../constants/messages/docVer";
 import { BadRequestError } from "../../../../errors/bad-request.error";
+import { VALIDATION_MESSAGES } from "../../../../constants/messages/validation";
 
 const parseExistingDocuments = (raw: unknown): string[] => {
   if (raw === undefined) {
@@ -295,6 +296,80 @@ export class JobApplicationController implements IJobApplicationController {
         APPLICATION_MESSAGES.APPLICATION_WITHDRAWN,
         result,
       );
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get applicaiton resume
+  async getApplicationResume(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await this._jobApplicationService.getApplicationResumeUrl(
+        req.user?.userId as string,
+        req.params.applicationId as string,
+      );
+      ResponseHandler.success(res, "Resume link generated", result);
+    } catch (error) {
+      console.log(error);
+      next(error);
+    }
+  }
+  //* get assesmennt response
+  async getAssessmentResponseFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { applicationId, jobStageId } = req.params;
+      const result =
+        await this._jobApplicationService.getAssessmentResponseFileUrl(
+          req.user?.userId as string,
+          applicationId as string,
+          jobStageId as string,
+        );
+      ResponseHandler.success(res, "File link generated", result);
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get verification documents
+  async getVerificationDocumentFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const documentId = req.query.id;
+      if (typeof documentId !== "string" || !documentId) {
+        throw new BadRequestError(VALIDATION_MESSAGES.ID_REQUIRED);
+      }
+      const result =
+        await this._jobApplicationService.getVerificationDocumentUrl(
+          req.user?.userId as string,
+          req.params.applicationStageId as string,
+          documentId,
+        );
+      ResponseHandler.success(res, "Document link generated", result);
+    } catch (error) {
+      next(error);
+    }
+  }
+  //* get offer letter
+  async getOfferLetterFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await this._jobApplicationService.getOfferLetterUrl(
+        req.user?.userId as string,
+        req.params.applicationStageId as string,
+      );
+      ResponseHandler.success(res, "Offer letter link generated", result);
     } catch (error) {
       next(error);
     }

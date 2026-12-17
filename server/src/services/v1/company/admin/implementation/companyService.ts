@@ -43,6 +43,27 @@ import {
   GetAllInvitationsResult,
 } from "../../../../../interfaces/company/admin/company";
 import { INotificationService } from "../../../notification/interface/INotificationService";
+import { IStoredFile } from "../../../../../models/job-application/job.application.stage.model";
+import { CompanyVerificationView } from "../../../../../types/company";
+import { toCompanyView } from "../../../admin/implementation/adminService";
+
+export const toVerificationView = <
+  T extends { document?: string; documentFile?: IStoredFile },
+>(
+  v: T,
+) => {
+  const { document, documentFile, ...rest } = v;
+  return {
+    ...rest,
+    document:
+      documentFile || document
+        ? {
+            name:
+              documentFile?.name ?? document?.split("/").pop() ?? "Document",
+          }
+        : null,
+  };
+};
 
 @injectable()
 export class CompanyService implements ICompanyService {
@@ -73,41 +94,65 @@ export class CompanyService implements ICompanyService {
       document?: Express.Multer.File[];
       profilePicture?: Express.Multer.File[];
     },
-  ): Promise<ICompanyVerification> {
+  ): Promise<CompanyVerificationView> {
     const documentFile = files.document?.[0];
     const profileFile = files.profilePicture?.[0];
+    if (!documentFile) throw new NotFoundError("Document is required");
 
-    if (!documentFile) {
-      throw new NotFoundError("Document is required");
-    }
-
-    const documentUrl = await this._cloudinaryService.uploadFile(
+    // private upload for the document
+    const uploadedDoc = await this._cloudinaryService.uploadAttachment(
       documentFile,
       "company-documents",
     );
 
-    let profilePictureUrl: string | null = null;
+    const removeDoc = () =>
+      this._cloudinaryService
+        .deleteFile(
+          uploadedDoc.publicId,
+          uploadedDoc.resourceType,
+          uploadedDoc.deliveryType,
+        )
+        .catch((e) =>
+          this._logger.warn({
+            event: "ORPHAN_COMPANY_DOCUMENT_CLEANUP_FAILED",
+            error: e,
+          }),
+        );
 
-    if (profileFile) {
-      profilePictureUrl = await this._cloudinaryService.uploadFile(
-        profileFile,
-        "company-profile-picture",
+    let profilePictureUrl: string | null = null;
+    let result;
+    try {
+      if (profileFile) {
+        // public upload, same as before
+        profilePictureUrl = await this._cloudinaryService.uploadFile(
+          profileFile,
+          "company-profile-picture",
+        );
+      }
+
+      const storedDoc: IStoredFile = {
+        name: documentFile.originalname,
+        publicId: uploadedDoc.publicId,
+        resourceType: uploadedDoc.resourceType,
+        format: uploadedDoc.format,
+        deliveryType: uploadedDoc.deliveryType,
+      };
+
+      const data = CompanyVerificationMapper.toVerificationEntity(
+        dto,
+        userId,
+        storedDoc,
+        profilePictureUrl,
       );
+      result = await this._companyVerRepository.create(data);
+    } catch (error) {
+      await removeDoc(); // don't leave an orphaned private file behind
+      throw error;
     }
 
-    const data = CompanyVerificationMapper.toVerificationEntity(
-      dto,
-      userId,
-      documentUrl,
-      profilePictureUrl,
-    );
-
-    const result = await this._companyVerRepository.create(data);
-
     if (!result) {
-      this._logger.warn({
-        event: "Failed to create verification request",
-      });
+      await removeDoc();
+      this._logger.warn({ event: "Failed to create verification request" });
       throw new InternalServerError("Failed to create verification request");
     }
 
@@ -127,7 +172,7 @@ export class CompanyService implements ICompanyService {
       link: `/companies-verify-requests`,
     });
 
-    return result;
+    return toVerificationView(result);
   }
   //* get verification status
   async getVerificationStatus(
@@ -273,9 +318,13 @@ export class CompanyService implements ICompanyService {
         userId: companyAdminId,
       });
     }
+    const company = companyAdmin.company
+      ? toCompanyView(companyAdmin.company)
+      : null;
+
     const data = CompanyMapper.toProfileResponse(
-      companyAdmin,
-      companyAdmin?.company,
+      { ...companyAdmin, company },
+      company,
     );
 
     this._logger.info({
@@ -591,5 +640,93 @@ export class CompanyService implements ICompanyService {
     });
 
     return invitation;
+  }
+  //* get company verification document
+  async getVerificationDocumentUrl(
+    requesterId: string,
+    requesterRole: string,
+    verificationId: string,
+  ): Promise<{ url: string }> {
+    const verification =
+      await this._companyVerRepository.findById(verificationId);
+    if (!verification)
+      throw new NotFoundError("Verification request not found");
+
+    // the platform admin, or the company admin who submitted the request
+    const isPlatformAdmin = requesterRole === UserRole.ADMIN; // adjust to your real enum value
+    const isSubmitter = verification.adminId.toString() === requesterId;
+    if (!isPlatformAdmin && !isSubmitter) {
+      this._logger.warn({
+        event: "VERIFICATION_DOCUMENT_FORBIDDEN",
+        requesterId,
+        verificationId,
+      });
+      throw new ForbiddenError("Not authorized to view this document");
+    }
+
+    const doc = verification.documentFile;
+    if (doc?.publicId) {
+      this._logger.info({
+        event: "COMPANY_DOCUMENT_ACCESSED",
+        requesterId,
+        verificationId,
+      });
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: doc.publicId,
+            resourceType: doc.resourceType,
+            format: doc.format ?? doc.name.split(".").pop(),
+          },
+          5 * 60, // sensitive document, short-lived link
+        ),
+      };
+    }
+
+    if (!verification.document) throw new NotFoundError("Document not found");
+    return { url: verification.document }; // old public document, unchanged
+  }
+  //* get company document
+  async getCompanyDocumentUrl(
+    requesterId: string,
+    requesterRole: string,
+    companyId: string,
+  ): Promise<{ url: string }> {
+    const company = await this._companyRepository.findById(companyId);
+    if (!company) throw new NotFoundError("Company not found");
+
+    // the platform admin, or the company admin who owns this company
+    const isPlatformAdmin = requesterRole === UserRole.ADMIN; // confirm your enum member name
+    const isOwner = company.adminId.toString() === requesterId;
+    if (!isPlatformAdmin && !isOwner) {
+      this._logger.warn({
+        event: "COMPANY_DOCUMENT_FORBIDDEN",
+        requesterId,
+        companyId,
+      });
+      throw new ForbiddenError("Not authorized to view this document");
+    }
+
+    const doc = company.documentFile;
+    if (doc?.publicId) {
+      this._logger.info({
+        event: "COMPANY_DOCUMENT_ACCESSED",
+        requesterId,
+        companyId,
+      });
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: doc.publicId,
+            resourceType: doc.resourceType,
+            format: doc.format ?? doc.name.split(".").pop(),
+          },
+          5 * 60,
+        ),
+      };
+    }
+
+    if (!company.document) throw new NotFoundError("Document not found");
+    return { url: company.document }; // old public document, unchanged
   }
 }

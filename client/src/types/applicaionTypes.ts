@@ -75,6 +75,7 @@ export interface ApplicationStageDetail {
 
   // ---- Offer stage only ----
   offerLetterUrl?: string;
+  offerLetter?: { name: string } | null;
   offeredSalary?: number;
   joiningDate?: string;
   offerSentAt?: string;
@@ -85,6 +86,13 @@ export interface ApplicationStageDetail {
   // ---- Assessment stage only ----
   assessmentResponseText?: string;
   assessmentResponseAttachmentUrl?: string;
+  assessmentResponseAttachment?: {
+    name: string;
+    publicId: string;
+    resourceType: "image" | "video" | "raw";
+    format?: string;
+    deliveryType: "authenticated";
+  };
   assessmentSubmittedAt?: string;
 }
 

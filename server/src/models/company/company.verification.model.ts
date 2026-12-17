@@ -1,5 +1,9 @@
 import mongoose, { Schema, Document, Types } from "mongoose";
 import { VerificationStatus } from "../../constants/companyStatus";
+import {
+  IStoredFile,
+  storedFileSchema,
+} from "../job-application/job.application.stage.model";
 
 export enum VerificationType {
   NEW = "NEW",
@@ -30,7 +34,8 @@ export interface ICompanyVerification extends Document {
   zip: string;
 
   profilePicture?: string | null;
-  document: string;
+  document?: string;
+  documentFile?: IStoredFile;
 
   status: VerificationStatus;
   adminNote?: string;
@@ -78,8 +83,9 @@ const companyVerificationSchema = new Schema<ICompanyVerification>(
 
     document: {
       type: String,
-      required: true,
     },
+
+    documentFile: storedFileSchema,
 
     status: {
       type: String,

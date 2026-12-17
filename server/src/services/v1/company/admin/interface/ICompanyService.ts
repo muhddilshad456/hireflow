@@ -11,6 +11,7 @@ import {
   VerificationType,
 } from "../../../../../models/company/company.verification.model";
 import { IInvitation } from "../../../../../models/recruiter.invitation.model";
+import { CompanyVerificationView } from "../../../../../types/company";
 
 export interface ICompanyService {
   createVerifyRequest(
@@ -20,7 +21,7 @@ export interface ICompanyService {
       document?: Express.Multer.File[];
       profilePicture?: Express.Multer.File[];
     },
-  ): Promise<ICompanyVerification>;
+  ): Promise<CompanyVerificationView>;
   getVerificationStatus(
     userId: string,
     type: VerificationType,
@@ -56,4 +57,14 @@ export interface ICompanyService {
     userId: string,
   ): Promise<GetAllCompanyMembersResult>;
   cancelInvitation(invitationId: string, userId: string): Promise<IInvitation>;
+  getVerificationDocumentUrl(
+    requesterId: string,
+    requesterRole: string,
+    verificationId: string,
+  ): Promise<{ url: string }>;
+  getCompanyDocumentUrl(
+    requesterId: string,
+    requesterRole: string,
+    companyId: string,
+  ): Promise<{ url: string }>;
 }

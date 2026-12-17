@@ -2,14 +2,13 @@ import React, { useEffect, useState } from "react";
 import { X, FileText, Upload, Check, Loader2 } from "lucide-react";
 import { applyJob } from "../services/userJobService";
 import { fetchProfile } from "../../../shared/services/profileService";
-import { uploadFile } from "../../../shared/services/uploadService";
 import toast from "react-hot-toast";
 
 // ---- Types ----
 
 interface ResumeItem {
   _id?: string;
-  url: string;
+  url?: string;
   title?: string;
   name?: string;
   isDefault?: boolean;
@@ -32,7 +31,16 @@ interface ApplyModalProps {
 
 // ---- Helpers ----
 
-// Cloudinary urls look like: https://res.cloudinary.com/<cloud>/raw/upload/v123456/resumes/john_resume.pdf
+const MAX_RESUME_SIZE = 5 * 1024 * 1024; // must match the backend resumeUpload limit
+const ALLOWED_RESUME_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
+// a saved resume is identified by its _id; legacy entries without one fall back to the url
+const resumeKey = (r: ResumeItem) => r._id ?? r.url ?? "";
+
 export const ApplyModal: React.FC<ApplyModalProps> = ({
   isOpen,
   jobId,
@@ -47,11 +55,10 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
   const [resumes, setResumes] = useState<ResumeItem[]>([]);
   const [coverLetters, setCoverLetters] = useState<CoverLetterItem[]>([]);
 
-  const [selectedResumeUrl, setSelectedResumeUrl] = useState<string | null>(
+  const [selectedResumeKey, setSelectedResumeKey] = useState<string | null>(
     null,
   );
   const [newResumeFile, setNewResumeFile] = useState<File | null>(null);
-  const [uploadingResume, setUploadingResume] = useState(false);
 
   const [coverLetterMode, setCoverLetterMode] = useState<
     "select" | "write" | "none"
@@ -70,10 +77,9 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
       setError(null);
       try {
         const result = await fetchProfile();
-        console.log("Profile : ", result);
         const profile = result.data.profile;
 
-        // Normalize resumes: backend may return string[] or {url,_id}[]
+        // Normalize resumes: backend may return string[] or object[]
         const rawResumes = profile?.resumes ?? [];
         const normalizedResumes: ResumeItem[] = rawResumes.map((r: any) =>
           typeof r === "string"
@@ -93,7 +99,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
         setCoverLetters(rawCoverLetters);
 
         if (normalizedResumes.length > 0) {
-          setSelectedResumeUrl(normalizedResumes[0].url);
+          setSelectedResumeKey(resumeKey(normalizedResumes[0]));
         }
         if (rawCoverLetters.length > 0) {
           setCoverLetterMode("select");
@@ -125,10 +131,21 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
 
   const handleNewResumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setNewResumeFile(file);
-      setSelectedResumeUrl(null); // uploading a new one takes priority
+    e.target.value = ""; // lets the same file be picked again after removing it
+    if (!file) return;
+
+    if (!ALLOWED_RESUME_TYPES.includes(file.type)) {
+      setError("Resume must be a PDF, DOC or DOCX file.");
+      return;
     }
+    if (file.size > MAX_RESUME_SIZE) {
+      setError("Resume is too large (max 5 MB).");
+      return;
+    }
+
+    setError(null);
+    setNewResumeFile(file);
+    setSelectedResumeKey(null); // uploading a new one takes priority
   };
 
   const getFinalCoverLetterText = (): string => {
@@ -145,54 +162,39 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
   const handleSubmit = async () => {
     setError(null);
 
-    let resumeUrlToSubmit = selectedResumeUrl;
+    const selectedResume = resumes.find(
+      (r) => resumeKey(r) === selectedResumeKey,
+    );
 
-    if (newResumeFile) {
-      try {
-        setUploadingResume(true);
-        const formData = new FormData();
-        if (newResumeFile) {
-          formData.append("file", newResumeFile);
-        }
-        const uploadResult = await uploadFile(formData);
-
-        resumeUrlToSubmit = uploadResult.data;
-        onRefresh();
-      } catch (err: any) {
-        console.log(err?.response?.data);
-        setError("Failed to upload resume. Please try again.");
-        setUploadingResume(false);
-        return;
-      } finally {
-        setUploadingResume(false);
-      }
-    }
-
-    if (!resumeUrlToSubmit) {
+    if (!newResumeFile && !selectedResume) {
       setError("Please select or upload a resume.");
       return;
     }
 
-    const coverLetterText = getFinalCoverLetterText();
+    const formData = new FormData();
+    formData.append("coverLetter", getFinalCoverLetterText());
+
+    if (newResumeFile) {
+      formData.append("resume", newResumeFile); // field name must match resumeUpload.single("resume")
+    } else if (selectedResume?._id) {
+      formData.append("resumeId", selectedResume._id);
+    } else if (selectedResume?.url) {
+      formData.append("resumeUrl", selectedResume.url); // legacy public resume without an _id
+    }
 
     try {
       setSubmitting(true);
-
-      await applyJob(jobId, {
-        data: {
-          resumeUrl: resumeUrlToSubmit,
-          coverLetter: coverLetterText,
-        },
-      });
+      await applyJob(jobId, formData);
       toast.success("Application submitted");
+      onRefresh();
       onApplied?.();
       onClose();
     } catch (err: any) {
       console.log(err?.response?.data);
-      toast.error(
-        err?.response?.data?.message ?? "Failed to submit application.",
-      );
-      setError(err?.response?.data?.message ?? "Failed to submit application.");
+      const message =
+        err?.response?.data?.message ?? "Failed to submit application.";
+      toast.error(message);
+      setError(message);
     } finally {
       setSubmitting(false);
     }
@@ -231,14 +233,15 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                 {resumes.length > 0 ? (
                   <div className="flex flex-col gap-2 mb-3">
                     {resumes.map((resume) => {
+                      const key = resumeKey(resume);
                       const isSelected =
-                        selectedResumeUrl === resume.url && !newResumeFile;
+                        selectedResumeKey === key && !newResumeFile;
 
                       return (
                         <button
-                          key={resume._id ?? resume.url}
+                          key={key}
                           onClick={() => {
-                            setSelectedResumeUrl(resume.url);
+                            setSelectedResumeKey(key);
                             setNewResumeFile(null);
                           }}
                           className={`flex items-center justify-between gap-2 px-4 py-2.5 rounded-lg border text-left transition-colors ${
@@ -372,23 +375,18 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
         <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 sticky bottom-0 bg-white">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-md text-[13px] font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+            disabled={submitting}
+            className="px-4 py-2 rounded-md text-[13px] font-medium text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             onClick={handleSubmit}
-            disabled={submitting || uploadingResume || loadingProfile}
+            disabled={submitting || loadingProfile}
             className="px-5 py-2 rounded-md text-[13px] font-semibold bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
-            {(submitting || uploadingResume) && (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            )}
-            {uploadingResume
-              ? "Uploading resume..."
-              : submitting
-                ? "Submitting..."
-                : "Submit Application"}
+            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {submitting ? "Submitting..." : "Submit Application"}
           </button>
         </div>
       </div>

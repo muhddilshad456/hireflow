@@ -6,7 +6,8 @@ import {
   submitInterviewFeedback,
 } from "../services/interviewServices";
 import toast from "react-hot-toast";
-import { Video } from "lucide-react";
+import { Loader2, Video } from "lucide-react";
+import { getApplicationResumeUrl } from "../../../../shared/services/applicationService";
 
 function formatStageName(name: string) {
   return name
@@ -71,6 +72,24 @@ export function InterviewDetailsPage() {
   const [isEditingFeedback, setIsEditingFeedback] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [openingResume, setOpeningResume] = useState(false);
+
+  const handleViewResume = async () => {
+    if (openingResume) return;
+    setOpeningResume(true);
+
+    // open the tab inside the click so popup blockers allow it, then point it at the signed link
+    const win = window.open("", "_blank");
+    try {
+      const result = await getApplicationResumeUrl(application._id);
+      if (win) win.location.href = result.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(err?.response?.data?.message ?? "Couldn't open the resume.");
+    } finally {
+      setOpeningResume(false);
+    }
+  };
 
   const fetchDetails = async () => {
     if (!interviewId) return;
@@ -296,14 +315,15 @@ export function InterviewDetailsPage() {
         <div className="rounded-2xl border border-slate-100 bg-white p-5">
           <h3 className="text-sm font-bold text-slate-900">Documents</h3>
 
-          <a
-            href={application.resumeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 block rounded-lg border border-slate-100 px-3 py-2 text-[13px] font-medium text-blue-600 hover:bg-slate-50"
+          <button
+            type="button"
+            onClick={handleViewResume}
+            disabled={openingResume}
+            className="mt-3 flex w-full items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 text-left text-[13px] font-medium text-blue-600 hover:bg-slate-50 disabled:opacity-60"
           >
+            {openingResume && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             View Resume
-          </a>
+          </button>
 
           {application.coverLetter && (
             <div className="mt-3">

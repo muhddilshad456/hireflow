@@ -9,6 +9,7 @@ import { UserRole } from "../../constants/roles";
 import { validateDto } from "../../middlewares/validate.middleware";
 import { UpdateJobStatusDto } from "../../dtos/v1/job/updateJobStatus.dto";
 import { optionalVerifyAccessToken } from "../../middlewares/optional.auth.middleware";
+import { resumeUpload } from "../../middlewares/resumeUpload";
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.patch("/status/:id", jobController.updateStatus.bind(jobController));
 router.post(
   "/apply/:jobId",
   verifyAccessToken,
+  resumeUpload.single("resume"),
   jobController.applyJob.bind(jobController),
 );
 //* get candidates in each stage

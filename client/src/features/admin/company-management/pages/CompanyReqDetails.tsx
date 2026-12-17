@@ -7,6 +7,7 @@ import {
   rejectCompanyApi,
 } from "../../services/adminServices";
 import toast from "react-hot-toast";
+import { getVerificationDocumentApi } from "../../../shared/services/companyServices";
 
 // ─── CSS Injection ─────────────────────────────────────────────────────────────
 const injectStyles = () => {
@@ -582,7 +583,7 @@ interface CompanyRequestData {
   state: string;
   city: string;
   zip: string;
-  document: string;
+  document: { name: string } | null;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -596,7 +597,7 @@ export default function CompanyDetailsReview() {
   const [reqData, setReqData] = useState<CompanyRequestData | null>(null);
   const [showReject, setShowReject] = useState(false);
   const [showApprove, setShowApprove] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const { id } = useParams<{ id: string }>();
 
@@ -631,41 +632,43 @@ export default function CompanyDetailsReview() {
     setShowReject(false);
   };
 
-  const getFileName = (url: string) => {
-    return url.split("/").pop(); // gets last part
+  const fileName = reqData?.document?.name ?? "document";
+  const isPdf = /\.pdf$/i.test(fileName);
+  const isImage = /\.(jpe?g|png|webp)$/i.test(fileName);
+
+  const loadDocument = async () => {
+    const url = await getVerificationDocumentApi(reqData!._id);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Could not load document");
+    const blob = await res.blob();
+    const file = isPdf ? new Blob([blob], { type: "application/pdf" }) : blob;
+    return URL.createObjectURL(file);
+  };
+
+  const handlePreview = async () => {
+    try {
+      setPreviewUrl(await loadDocument());
+    } catch {
+      toast.error("Unable to preview document");
+    }
   };
 
   const handleDownload = async () => {
-    if (!reqData?.document) return;
-
     try {
-      const response = await fetch(reqData.document);
-      const blob = await response.blob();
-
-      const url = window.URL.createObjectURL(blob);
-
-      // ✅ Detect correct file type
-      const contentType = response.headers.get("content-type");
-
-      let extension = "file";
-
-      if (contentType?.includes("pdf")) extension = "pdf";
-      else if (contentType?.includes("jpeg")) extension = "jpg";
-      else if (contentType?.includes("png")) extension = "png";
-      else if (contentType?.includes("webp")) extension = "webp";
-
+      const url = await loadDocument();
       const link = document.createElement("a");
       link.href = url;
-      link.download = `document.${extension}`; // ✅ correct extension
-
-      document.body.appendChild(link);
+      link.download = fileName;
       link.click();
-
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("Download failed", err);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error("Unable to download document");
     }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
   };
 
   useEffect(() => {
@@ -783,12 +786,12 @@ export default function CompanyDetailsReview() {
                         <Ic.File />
                       </div>
                       <span className="text-[13px] font-medium text-slate-700">
-                        {getFileName(reqData?.document || "")}
+                        {reqData.document?.name}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <button
-                        onClick={() => setPreviewOpen(true)}
+                        onClick={handlePreview}
                         className="flex items-center gap-1 text-[12px] font-semibold text-blue-500 hover:text-blue-700 transition-colors"
                       >
                         <Ic.Eye />
@@ -931,31 +934,27 @@ export default function CompanyDetailsReview() {
         onConfirm={onApproveConfirm}
         companyName={reqData.companyName}
       />
-      {previewOpen && (
+      {previewUrl && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white p-4 rounded-xl w-[80%] max-w-3xl">
-            {/* Header */}
             <div className="flex justify-between items-center mb-2">
               <h3 className="font-semibold">Document Preview</h3>
-              <button onClick={() => setPreviewOpen(false)}>✕</button>
+              <button onClick={closePreview}>✕</button>
             </div>
 
-            {/* Detect file type */}
-            {reqData?.document?.match(/\.(jpg|jpeg|png|webp)$/i) ? (
-              // ✅ Image Preview
+            {isImage ? (
               <img
-                src={reqData.document}
-                alt="Document"
+                src={previewUrl}
+                alt={fileName}
                 className="w-full max-h-[70vh] object-contain rounded"
               />
-            ) : reqData?.document?.endsWith(".pdf") ? (
-              // ✅ PDF Preview
+            ) : isPdf ? (
               <iframe
-                src={reqData.document}
+                src={previewUrl}
+                title={fileName}
                 className="w-full h-[70vh] rounded"
               />
             ) : (
-              // ❗ fallback
               <div className="text-center text-gray-500 py-10">
                 Preview not supported
               </div>

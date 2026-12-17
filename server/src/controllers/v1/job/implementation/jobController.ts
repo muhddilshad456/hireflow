@@ -91,8 +91,13 @@ export class JobController implements IJobController {
     try {
       const userId = req.user?.userId as string;
       const jobId = req.params.jobId as string;
-      const data = req.body.data;
-      const result = await this._jobService.applyJob(userId, jobId, data);
+      const { resumeId, resumeUrl, coverLetter } = req.body;
+      const result = await this._jobService.applyJob(
+        userId,
+        jobId,
+        { resumeId, resumeUrl, coverLetter },
+        req.file,
+      );
       ResponseHandler.success(res, JOB_MESSAGES.JOB_APPLIED_SUCCESS, result);
     } catch (error) {
       next(error);

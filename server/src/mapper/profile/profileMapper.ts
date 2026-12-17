@@ -1,5 +1,6 @@
 import { ProfileArrayField } from "../../constants/profile/profile.constents";
 import { BadRequestError } from "../../errors/bad-request.error";
+import { UploadedAsset } from "../../types/cloudinary";
 
 export class ProfileMapper {
   static toArrayItemEntity(
@@ -130,13 +131,16 @@ export class ProfileMapper {
 
   static toResumeEntity(
     file: Express.Multer.File,
-    uploadedUrl: string,
+    asset: UploadedAsset,
     title: string,
   ) {
     return {
-      url: uploadedUrl,
       name: file.originalname,
       title: title.trim(),
+      publicId: asset.publicId,
+      resourceType: asset.resourceType,
+      format: asset.format,
+      deliveryType: asset.deliveryType,
       isDefault: false,
       uploadedAt: new Date(),
     };

@@ -1,13 +1,14 @@
 import { AddAssessmentResponseDto } from "../../dtos/v1/application/assessment-responce-dto";
+import { IStoredFile } from "../../models/job-application/job.application.stage.model";
 
 export class ApplicationStageMapper {
   static toAssessmentResponseEntity(
     dto: AddAssessmentResponseDto,
-    attachmentUrl?: string,
+    attachment?: IStoredFile,
   ) {
     return {
       assessmentResponseText: dto.text,
-      assessmentResponseAttachmentUrl: attachmentUrl,
+      ...(attachment && { assessmentResponseAttachment: attachment }),
       assessmentSubmittedAt: new Date(),
     };
   }

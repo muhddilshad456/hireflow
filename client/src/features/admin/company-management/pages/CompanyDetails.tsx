@@ -1,6 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getCompanyApi } from "../services/adminCompanyServices";
+import { getCompanyDocumentApi } from "../../../shared/services/companyServices";
+import toast from "react-hot-toast";
 
 export interface ICompany {
   _id: string;
@@ -17,34 +19,11 @@ export interface ICompany {
   city: string;
   zip: string;
   profilePicture?: string | null;
-  document: string;
+  document: { name: string } | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
-
-// ── Mock data for preview ──────────────────────────────────────────────────
-const mockCompany: ICompany = {
-  _id: "64a1b2c3d4e5f6a7b8c9d0e1" as unknown as string,
-  adminId: "64a1b2c3d4e5f6a7b8c9d0e2" as unknown as string,
-  companyName: "Nexora Technologies",
-  regNumber: "REG-2024-78542",
-  email: "contact@nexora.io",
-  phone: "+1 (555) 867-5309",
-  website: "https://nexora.io",
-  description:
-    "Nexora Technologies is a forward-thinking software company specializing in AI-powered enterprise solutions. We help businesses automate workflows, unlock data insights, and scale operations with confidence.",
-  address: "42 Innovation Drive, Suite 800",
-  country: "United States",
-  state: "California",
-  city: "San Francisco",
-  zip: "94107",
-  profilePicture: null,
-  document: "https://example.com/docs/nexora-registration.pdf",
-  isActive: true,
-  createdAt: new Date("2024-03-15"),
-  updatedAt: new Date("2026-06-04"),
-};
 
 // ── Helper components ──────────────────────────────────────────────────────
 interface InfoFieldProps {
@@ -119,40 +98,52 @@ function StatusBadge({ active }: { active: boolean }) {
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────
-interface CompanyDetailsPageProps {
-  company?: ICompany;
-}
 
-export function CompanyDetailsPage({
-  company = mockCompany,
-}: CompanyDetailsPageProps) {
-  const fullAddress = `${company.address}, ${company.city}, ${company.state} ${company.zip}, ${company.country}`;
-  const postedDate = company.createdAt.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const updatedDate = company.updatedAt.toLocaleDateString("en-US", {
+const formatDate = (value: string) =>
+  new Date(value).toLocaleDateString("en-US", {
     year: "numeric",
     month: "long",
     day: "numeric",
   });
 
+export function CompanyDetailsPage() {
   const { id } = useParams();
-
-  const fetchDetails = async () => {
-    if (!id) return;
-    try {
-      const result = await getCompanyApi(id);
-      console.log(result);
-    } catch (error: any) {
-      console.log(error?.response?.data);
-    }
-  };
+  const [company, setCompany] = useState<ICompany | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchDetails();
-  }, []);
+    if (!id) return;
+    setLoading(true);
+    getCompanyApi(id)
+      .then((result) => setCompany(result.data.company))
+      .catch((error) => console.log(error?.response?.data))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) return <p className="p-8">Loading...</p>;
+  if (!company) return <p className="p-8">Company not found</p>;
+
+  const fullAddress = `${company.address}, ${company.city}, ${company.state} ${company.zip}, ${company.country}`;
+  const postedDate = formatDate(company.createdAt.toString());
+  const updatedDate = formatDate(company.updatedAt.toString());
+
+  const viewDocument = async () => {
+    // open the tab before awaiting, so the popup isn't blocked
+    const tab = window.open("", "_blank");
+    try {
+      const url = await getCompanyDocumentApi(company._id);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Could not load document");
+      let blob = await res.blob();
+      if (company.document?.name.toLowerCase().endsWith(".pdf")) {
+        blob = new Blob([blob], { type: "application/pdf" });
+      }
+      if (tab) tab.location.href = URL.createObjectURL(blob);
+    } catch {
+      tab?.close();
+      toast.error("Unable to open document");
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
@@ -295,27 +286,17 @@ export function CompanyDetailsPage({
               <span className="text-xs font-semibold uppercase tracking-widest text-teal-600">
                 Registration Document
               </span>
-              <a
-                href={company.document}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-slate-800 hover:text-teal-600 transition-colors"
-              >
-                <svg
-                  className="w-4 h-4 text-slate-400"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  viewBox="0 0 24 24"
+              {company.document ? (
+                <button
+                  type="button"
+                  onClick={viewDocument}
+                  className="inline-flex items-center gap-1.5 text-sm text-slate-800 hover:text-teal-600"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"
-                  />
-                </svg>
-                View Document
-              </a>
+                  View Document
+                </button>
+              ) : (
+                <span className="text-sm text-slate-400">No document</span>
+              )}
             </div>
             <InfoField label="Registered On" value={postedDate} />
             <InfoField label="Last Updated" value={updatedDate} />

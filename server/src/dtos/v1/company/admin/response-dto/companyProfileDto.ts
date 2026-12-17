@@ -20,7 +20,7 @@ export interface ProfileResponseDto {
     state: string;
     city: string;
     zip: string;
-    document: string;
+    document: { name: string } | null;
     profilePicture: string | null;
     isActive: boolean;
   } | null;

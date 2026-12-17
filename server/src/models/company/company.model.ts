@@ -1,4 +1,8 @@
 import mongoose, { Schema, Document, Types } from "mongoose";
+import {
+  IStoredFile,
+  storedFileSchema,
+} from "../job-application/job.application.stage.model";
 
 export interface ICompany extends Document {
   _id: Types.ObjectId;
@@ -20,7 +24,8 @@ export interface ICompany extends Document {
   zip: string;
 
   profilePicture?: string | null;
-  document: string;
+  document?: string;
+  documentFile?: IStoredFile;
 
   isActive: boolean;
 
@@ -58,8 +63,9 @@ const companySchema = new Schema<ICompany>(
 
     document: {
       type: String,
-      required: true,
     },
+
+    documentFile: storedFileSchema,
 
     isActive: {
       type: Boolean,

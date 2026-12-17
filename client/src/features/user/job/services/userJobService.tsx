@@ -7,9 +7,9 @@ import api from "../../../../services/api";
 import qs from "qs";
 
 //* apply for the job
-export const applyJob = async (jobId: string, data: any) => {
+export const applyJob = async (jobId: string, formData: FormData) => {
   return api
-    .post(`/${JOB_BASE_ROUTE}/apply/${jobId}`, data)
+    .post(`/${JOB_BASE_ROUTE}/apply/${jobId}`, formData)
     .then((res) => res.data);
 };
 //* get applied jobs

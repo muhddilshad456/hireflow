@@ -11,5 +11,5 @@ export interface VerificationFormData {
   city: string;
   zip: string;
   profilePicture?: string;
-  document?: string;
+  document?: { name: string } | null;
 }

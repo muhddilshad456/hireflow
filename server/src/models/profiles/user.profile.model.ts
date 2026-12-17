@@ -46,7 +46,11 @@ export interface IUserProfile extends Document {
 
   resumes: {
     _id?: Types.ObjectId;
-    url: string;
+    url?: string;
+    publicId?: string;
+    resourceType?: "image" | "video" | "raw";
+    format?: string;
+    deliveryType?: "upload" | "authenticated";
     name: string;
     title: string;
     isDefault: boolean;
@@ -135,8 +139,12 @@ const userProfileSchema = new Schema<IUserProfile>(
 
     resumes: [
       {
-        url: { type: String, required: true },
+        url: { type: String },
         name: { type: String, required: true },
+        publicId: { type: String },
+        resourceType: { type: String, enum: ["image", "video", "raw"] },
+        format: { type: String },
+        deliveryType: { type: String, enum: ["upload", "authenticated"] },
         title: {
           type: String,
           required: true,

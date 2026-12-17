@@ -68,8 +68,8 @@ router.get(
 //* add or edit assessment responce
 router.post(
   "/:applicationId/stage/:jobStageId/assessment-response",
-  upload.single("file"),
   verifyAccessToken,
+  upload.single("file"),
   jobApplicationController.addOrEditAssessmentResponse.bind(
     jobApplicationController,
   ),
@@ -105,6 +105,34 @@ router.patch(
   verifyAccessToken,
   roleGuard([UserRole.USER]),
   jobApplicationController.withdrawApplication.bind(jobApplicationController),
+);
+//* get application resume
+router.get(
+  "/applications/:applicationId/resume",
+  verifyAccessToken,
+  jobApplicationController.getApplicationResume.bind(jobApplicationController),
+);
+//* get assesment response
+router.get(
+  "/:applicationId/stage/:jobStageId/assessment-response/file",
+  verifyAccessToken,
+  jobApplicationController.getAssessmentResponseFile.bind(
+    jobApplicationController,
+  ),
+);
+//* get verification documents
+router.get(
+  "/:applicationStageId/verification-documents/file",
+  verifyAccessToken,
+  jobApplicationController.getVerificationDocumentFile.bind(
+    jobApplicationController,
+  ),
+);
+//* get offer letter
+router.get(
+  "/:applicationStageId/offer-letter/file",
+  verifyAccessToken,
+  jobApplicationController.getOfferLetterFile.bind(jobApplicationController),
 );
 
 export default router;

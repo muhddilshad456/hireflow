@@ -4,8 +4,10 @@ import {
   IAdminService,
 } from "../interface/IAdminService";
 import { GetAllCompaniesResult } from "../../../../repositories/user/interfaces/IUserRepository.js";
-import { ICompany } from "../../../../models/company/company.model";
-import { IUserWithCompany } from "../../../../types/userWithCompany";
+import {
+  IUserWithCompany,
+  UserWithCompanyView,
+} from "../../../../types/userWithCompany";
 import { TYPES } from "../../../../dependency-injection/types";
 import { ICompanyVerRepository } from "../../../../repositories/company/interface/ICompanyVerRepository";
 import {
@@ -30,6 +32,38 @@ import {
 import { INotificationService } from "../../notification/interface/INotificationService";
 import { IDashboardRepository } from "../../../../repositories/dashboard/interface/IDashboardRepository";
 import { IEmailService } from "../../../email/interface/IEmailService";
+import {
+  CompanyVerificationView,
+  toVerificationView,
+} from "../../../../types/company";
+import { ICompany } from "../../../../models/company/company.model";
+import { Types } from "mongoose";
+
+export type CompanyView = Omit<
+  ICompany,
+  keyof Document | "document" | "documentFile"
+> & {
+  _id: Types.ObjectId;
+  document: { name: string } | null;
+};
+
+export const toCompanyView = (c: ICompany): CompanyView => {
+  const plain = (
+    typeof c.toObject === "function" ? c.toObject() : c
+  ) as ICompany;
+  const { document, documentFile, ...rest } = plain;
+  return {
+    ...(rest as Omit<ICompany, keyof Document | "document" | "documentFile">),
+    _id: plain._id,
+    document:
+      documentFile || document
+        ? {
+            name:
+              documentFile?.name ?? document?.split("/").pop() ?? "Document",
+          }
+        : null,
+  };
+};
 
 export class AdminService implements IAdminService {
   constructor(
@@ -100,7 +134,7 @@ export class AdminService implements IAdminService {
   //* get verification req
   async getCompanyVerificationReq(
     companyVerificationId: string,
-  ): Promise<ICompanyVerification> {
+  ): Promise<CompanyVerificationView> {
     if (!companyVerificationId) {
       this._logger.warn({
         event: VALIDATION_MESSAGES.ID_REQUIRED,
@@ -116,10 +150,12 @@ export class AdminService implements IAdminService {
       });
       throw new NotFoundError("verification request not found");
     }
-    return result;
+    return toVerificationView(result);
   }
   //* approve company
-  async approveCompany(companyVerificationId: string): Promise<ICompany> {
+  async approveCompany(
+    companyVerificationId: string,
+  ): Promise<CompanyVerificationView> {
     const request = await this._companyVerRepository.findById(
       companyVerificationId,
     );
@@ -181,10 +217,21 @@ export class AdminService implements IAdminService {
       company: company._id,
     });
 
-    await this._companyVerRepository.update(companyVerificationId, {
-      companyId: company._id,
-      status: VerificationStatus.APPROVED,
-    });
+    const result = await this._companyVerRepository.update(
+      companyVerificationId,
+      {
+        companyId: company._id,
+        status: VerificationStatus.APPROVED,
+      },
+    );
+
+    if (!result) {
+      this._logger.error({
+        event: "Failed to update verification data",
+      });
+
+      throw new InternalServerError("Failed to update verification data");
+    }
 
     // Send approval email
     try {
@@ -212,7 +259,7 @@ export class AdminService implements IAdminService {
       link: `/dashboard`,
     });
 
-    return company;
+    return toVerificationView(result);
   }
   //* reject company
   async rejectCompany(
@@ -306,9 +353,13 @@ export class AdminService implements IAdminService {
     return { result };
   }
   //* get a company details
-  async getCompanyDetails(id: string): Promise<IUserWithCompany | null> {
+  async getCompanyDetails(id: string): Promise<UserWithCompanyView | null> {
     const result = await this._userRepository.findByIdWithCompany(id);
-    return result;
+    if (!result) return null;
+    return {
+      ...result,
+      company: result.company ? toCompanyView(result.company) : null,
+    };
   }
   //* get profile
   async getAdminProfile(userId: string): Promise<AdminProfileResponse> {

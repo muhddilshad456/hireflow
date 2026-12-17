@@ -8,8 +8,12 @@ import {
   VerificationType,
 } from "../../../../models/company/company.verification.model";
 import { ICompany } from "../../../../models/company/company.model";
-import { IUserWithCompany } from "../../../../types/userWithCompany";
+import {
+  IUserWithCompany,
+  UserWithCompanyView,
+} from "../../../../types/userWithCompany";
 import { GetAllCompaniesResult } from "../../../../repositories/user/interfaces/IUserRepository.js";
+import { CompanyVerificationView } from "../../../../types/company";
 
 export interface VerificationRequestListItem {
   id: string;
@@ -35,8 +39,10 @@ export interface IAdminService {
   ): Promise<GetAllCompanyVerificationReqResponse>;
   getCompanyVerificationReq(
     companyVerificationId: string,
-  ): Promise<ICompanyVerification>;
-  approveCompany(companyVerificationId: string): Promise<ICompany>;
+  ): Promise<CompanyVerificationView>;
+  approveCompany(
+    companyVerificationId: string,
+  ): Promise<CompanyVerificationView>;
   rejectCompany(companyVerificationId: string, reason: string): Promise<void>;
   getAllCompanies(
     page: number,
@@ -44,7 +50,7 @@ export interface IAdminService {
     search: string,
     status: string,
   ): Promise<{ result: GetAllCompaniesResult }>;
-  getCompanyDetails(id: string): Promise<IUserWithCompany | null>;
+  getCompanyDetails(id: string): Promise<UserWithCompanyView | null>;
   getAdminProfile(userId: string): Promise<AdminProfileResponse>;
   getDashboard(): Promise<AdminDashboard>;
 }

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useDebounce } from "../hooks/useDebounce";
 
-export type LocationSuggestion = {
+export interface LocationSuggestion {
   id: string;
   label: string;
   lat: number;
   lon: number;
-};
+  city: string;
+  state: string;
+  country: string;
+  postcode?: string;
+}
 
 type Props = {
   value: string;
@@ -57,12 +61,20 @@ export default function LocationInput({
       .then((data) => {
         const items: LocationSuggestion[] = data.features.map((f: any) => {
           const p = f.properties;
+
           const parts = [p.name, p.city, p.state, p.country].filter(Boolean);
+
           return {
             id: `${p.osm_type}${p.osm_id}`,
             label: Array.from(new Set(parts)).join(", "),
+
             lat: f.geometry.coordinates[1],
             lon: f.geometry.coordinates[0],
+
+            city: p.city || p.town || p.village || p.locality || "",
+            state: p.state || "",
+            country: p.country || "",
+            postcode: p.postcode || "",
           };
         });
         setSuggestions(items);

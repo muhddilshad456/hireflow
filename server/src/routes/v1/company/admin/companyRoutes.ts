@@ -17,13 +17,13 @@ const companyController = container.get<ICompanyController>(
 
 router.post(
   "/verify-request",
+  verifyAccessToken,
+  roleGuard([UserRole.COMPANY_ADMIN]),
   upload.fields([
     { name: "document", maxCount: 1 },
     { name: "profilePicture", maxCount: 1 },
   ]),
   validateDto(VerifyReqDto),
-  verifyAccessToken,
-  roleGuard([UserRole.COMPANY_ADMIN]),
   companyController.createVerifyRequest.bind(companyController),
 );
 
@@ -81,6 +81,20 @@ router.get(
   verifyAccessToken,
   roleGuard([UserRole.COMPANY_ADMIN]),
   companyController.getCompanyTransactions.bind(companyController),
+);
+//* get company ver document
+router.get(
+  "/verify-request/:verificationId/document",
+  verifyAccessToken,
+  roleGuard([UserRole.COMPANY_ADMIN, UserRole.ADMIN]),
+  companyController.getVerificationDocument.bind(companyController),
+);
+//* get company document
+router.get(
+  "/:companyId/document",
+  verifyAccessToken,
+  roleGuard([UserRole.COMPANY_ADMIN, UserRole.ADMIN]),
+  companyController.getCompanyDocument.bind(companyController),
 );
 
 export default router;

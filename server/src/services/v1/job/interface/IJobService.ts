@@ -41,7 +41,8 @@ export interface IJobService {
   applyJob(
     userId: string,
     jobId: string,
-    data: { resumeUrl: string; coverLetter?: string },
+    data: { resumeId?: string; resumeUrl?: string; coverLetter?: string },
+    file?: Express.Multer.File,
   ): Promise<IJobApplication>;
   getJobWithDetails(jobId: string): Promise<JobWithDetailsResult>;
   getStageCandidates(

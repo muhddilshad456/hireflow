@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Download, Eye, FileText, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  Eye,
+  FileText,
+  Loader2,
+  XCircle,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import type { StageComponentProps } from "../StageRenderer";
 import {
@@ -8,18 +15,9 @@ import {
 } from "../../services/applicatioServices";
 import type { OfferResponse } from "../../../../../types/offer/offer";
 import { ConfirmModal } from "../../../../shared/components/ConfirmationModal";
+import { getOfferLetterUrl } from "../../../../shared/services/applicationService";
 
-const fileNameFromUrl = (url: string) => {
-  try {
-    const last = decodeURIComponent(
-      new URL(url).pathname.split("/").pop() ?? "",
-    );
-    return last || "Offer letter";
-  } catch {
-    return "Offer letter";
-  }
-};
-
+// only used for old public letters; new private links are already download links
 const toDownloadUrl = (url: string) =>
   url.includes("res.cloudinary.com") && url.includes("/upload/")
     ? url.replace("/upload/", "/upload/fl_attachment/")
@@ -33,8 +31,11 @@ export function OfferStage({ stage, application }: StageComponentProps) {
   const [error, setError] = useState<string | null>(null);
 
   const [applicationStageId, setApplicationStageId] = useState("");
-  const [letterUrl, setLetterUrl] = useState("");
+  const [letterName, setLetterName] = useState(""); // empty = no letter sent yet
   const [response, setResponse] = useState<OfferResponse | null>(null);
+  const [openingMode, setOpeningMode] = useState<"view" | "download" | null>(
+    null,
+  );
 
   // The answer the candidate picked, waiting for confirmation in the modal
   const [pendingResponse, setPendingResponse] = useState<OfferResponse | null>(
@@ -49,7 +50,8 @@ export function OfferStage({ stage, application }: StageComponentProps) {
       const res = await getJobStageDetails(applicationId, jobStageId);
       const appStage = res.data.applicationStage;
       setApplicationStageId(appStage._id);
-      setLetterUrl(appStage.offerLetterUrl ?? "");
+      // the backend sends { name } or null, never the file link itself
+      setLetterName(appStage.offerLetter?.name ?? "");
       setResponse(appStage.offerResponse ?? null);
     } catch {
       setError("Failed to load your offer details. Please try again.");
@@ -61,6 +63,37 @@ export function OfferStage({ stage, application }: StageComponentProps) {
   useEffect(() => {
     fetchDetails();
   }, [fetchDetails]);
+
+  /* ---------- view / download (fresh signed link on every click) ---------- */
+  const handleOpenLetter = async (mode: "view" | "download") => {
+    if (openingMode || !applicationStageId) return;
+    setOpeningMode(mode);
+
+    // for "view", open the tab inside the click so popup blockers allow it
+    const win = mode === "view" ? window.open("", "_blank") : null;
+    try {
+      const res = await getOfferLetterUrl(applicationStageId);
+      const url: string = res.data.url;
+
+      if (mode === "view") {
+        if (win) win.location.href = url;
+      } else {
+        const a = document.createElement("a");
+        a.href = toDownloadUrl(url);
+        a.download = letterName || "offer-letter";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    } catch (err: any) {
+      win?.close();
+      toast.error(
+        err?.response?.data?.message ?? "Couldn't open the offer letter.",
+      );
+    } finally {
+      setOpeningMode(null);
+    }
+  };
 
   const handleConfirm = async () => {
     if (!pendingResponse || !applicationStageId) return;
@@ -111,14 +144,14 @@ export function OfferStage({ stage, application }: StageComponentProps) {
       {!loading && !error && (
         <>
           {/* No letter yet */}
-          {!letterUrl && (
+          {!letterName && (
             <p className="mt-2 text-[13px] text-slate-500">
               Your offer letter hasn't been sent yet. It will appear here once
               the recruiter uploads it.
             </p>
           )}
 
-          {letterUrl && (
+          {letterName && (
             <>
               {/* Offer letter card */}
               <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -131,29 +164,38 @@ export function OfferStage({ stage, application }: StageComponentProps) {
                       Offer letter
                     </p>
                     <p className="truncate text-[13px] font-medium text-slate-800">
-                      {fileNameFromUrl(letterUrl)}
+                      {letterName}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-shrink-0 gap-2">
-                  <a
-                    href={letterUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLetter("view")}
+                    disabled={openingMode !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                   >
-                    <Eye className="h-3.5 w-3.5" />
+                    {openingMode === "view" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
                     View
-                  </a>
-                  <a
-                    href={toDownloadUrl(letterUrl)}
-                    download
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLetter("download")}
+                    disabled={openingMode !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    {openingMode === "download" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
                     Download
-                  </a>
+                  </button>
                 </div>
               </div>
 

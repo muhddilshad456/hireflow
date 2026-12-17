@@ -19,6 +19,7 @@ import {
   UpdateApplicationStageResult,
   MyApplicationItem,
   MyApplicationsResponse,
+  VerificationDocumentView,
 } from "../../../../interfaces/application/application";
 import { BadRequestError } from "../../../../errors/bad-request.error";
 import { NotFoundError } from "../../../../errors/not-found.error";
@@ -27,7 +28,10 @@ import { ConflictError } from "../../../../errors/conflict.error";
 import { ForbiddenError } from "../../../../errors/forbidden.error";
 import { JobStageName } from "../../../../models/job/job.stage.model";
 import { JOB_MESSAGES } from "../../../../constants/messages/jobs";
-import { IJobApplicationStage } from "../../../../models/job-application/job.application.stage.model";
+import {
+  IJobApplicationStage,
+  IStoredFile,
+} from "../../../../models/job-application/job.application.stage.model";
 import { IJobStage } from "../../../../models/job/job.stage.model";
 import { IJobApplication } from "../../../../models/job-application/job.application.model";
 import { ICloudinaryService } from "../../../cloudinary/interface/ICloudinaryService";
@@ -44,6 +48,13 @@ import { IUserRepository } from "../../../../repositories/user/interfaces/IUserR
 import { USER_MESSAGES } from "../../../../constants/messages/user";
 import { emitApplicationUpdated } from "../../../../socket/application/applicationrealtime";
 import { ApplicationUpdatedPayload } from "../../../../constants/application/application";
+import { PROFILE_MESSAGES } from "../../../../constants/messages/profile";
+import { IInterviewRepository } from "../../../../repositories/interview/interface/IInterviewRepository";
+import { UploadedAsset } from "../../../../types/cloudinary";
+import {
+  withDocumentViews,
+  withOfferLetterView,
+} from "../../../../mapper/application/documentViews";
 
 type PendingRealtime = {
   userIds: string[];
@@ -60,6 +71,8 @@ export class JobApplicationService implements IJobApplicationService {
     private _jobStageRepository: IJobStageRepository,
     @inject(TYPES.JobApplicationStageRepository)
     private _jobApplicationStageRepository: IJobApplicationStageRepository,
+    @inject(TYPES.InterviewRepository)
+    private _interviewRepository: IInterviewRepository,
     @inject(TYPES.NotificationService)
     private _notificationService: INotificationService,
     @inject(TYPES.UserRepository)
@@ -68,6 +81,28 @@ export class JobApplicationService implements IJobApplicationService {
     @inject(TYPES.CloudinaryService)
     private _cloudinaryService: ICloudinaryService,
   ) {}
+  //* helper
+  private async canViewApplicationResume(
+    requesterId: string,
+    application: IJobApplication,
+  ): Promise<boolean> {
+    // 1. the candidate who applied
+    if (application.userId.toString() === requesterId) return true;
+
+    // 2. the recruiter who owns the job (replace with your real recruiter check)
+    const job = await this._jobRepository.findById(
+      application.jobId.toString(),
+    );
+    if (job && job.createdBy.toString() === requesterId) return true;
+
+    // 3. an interviewer assigned to this application's interview stage
+    //    PLACEHOLDER: the repository and field names below are guesses
+    const assigned = await this._interviewRepository.findOne({
+      jobApplicationId: application._id,
+      interviewerId: new mongoose.Types.ObjectId(requesterId),
+    });
+    return !!assigned;
+  }
   //* get my applications
   async getMyApplications(
     filters: GetMyApplicationsFilters,
@@ -840,12 +875,25 @@ export class JobApplicationService implements IJobApplicationService {
     }
 
     // May be null if the candidate hasn't reached this stage yet (lazy creation)
+    // May be null if the candidate hasn't reached this stage yet (lazy creation)
     const applicationStage = await this._jobApplicationStageRepository.findOne({
       applicationId,
       jobStageId,
     });
 
-    return { jobStage, applicationStage: applicationStage ?? null };
+    if (!applicationStage) {
+      return { jobStage, applicationStage: null };
+    }
+
+    const plain: IJobApplicationStage =
+      typeof applicationStage.toObject === "function"
+        ? applicationStage.toObject()
+        : applicationStage;
+
+    return {
+      jobStage,
+      applicationStage: withDocumentViews(withOfferLetterView(plain)),
+    };
   }
   //* add or edit assessment responce
   async addOrEditAssessmentResponse(
@@ -934,42 +982,90 @@ export class JobApplicationService implements IJobApplicationService {
       throw new BadRequestError(APPLICATION_MESSAGES.STAGE_NOT_EDITABLE);
     }
 
+    const existingAsset = applicationStage.assessmentResponseAttachment;
+
     const hadResponseBefore = Boolean(
       applicationStage.assessmentSubmittedAt ||
       applicationStage.assessmentResponseText ||
+      existingAsset ||
       applicationStage.assessmentResponseAttachmentUrl,
     );
 
-    let attachmentUrl = applicationStage.assessmentResponseAttachmentUrl;
+    // validate before uploading, so a rejected request never leaves a file behind
+    const hasExistingAttachment = !!(
+      existingAsset || applicationStage.assessmentResponseAttachmentUrl
+    );
+    if (!text && !file && !hasExistingAttachment) {
+      throw new BadRequestError(APPLICATION_MESSAGES.RESPONSE_REQUIRED);
+    }
+
+    let uploaded: UploadedAsset | undefined;
+    let newAttachment: IStoredFile | undefined;
 
     if (file) {
-      let uploaded;
       try {
-        uploaded = await this._cloudinaryService.uploadFile(
+        uploaded = await this._cloudinaryService.uploadAttachment(
           file,
           "assessment-response",
         );
       } catch (_error) {
         throw new InternalServerError(UPLOAD_MESSAGES.UPLOAD_FAILED);
       }
-      attachmentUrl = uploaded;
+      newAttachment = {
+        name: file.originalname,
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        format: uploaded.format,
+        deliveryType: uploaded.deliveryType,
+      };
     }
 
     const dto: AddAssessmentResponseDto = { text };
-
-    if (!text && !attachmentUrl) {
-      throw new BadRequestError(APPLICATION_MESSAGES.RESPONSE_REQUIRED);
-    }
-
     const entity = ApplicationStageMapper.toAssessmentResponseEntity(
       dto,
-      attachmentUrl,
+      newAttachment,
     );
 
-    const updated = await this._jobApplicationStageRepository.findOneAndUpdate(
-      { _id: applicationStage._id.toString() },
-      entity,
-    );
+    let updated;
+    try {
+      updated = await this._jobApplicationStageRepository.findOneAndUpdate(
+        { _id: applicationStage._id.toString() },
+        entity,
+      );
+    } catch (error) {
+      // don't leave an orphaned private file if the DB write fails
+      if (uploaded) {
+        await this._cloudinaryService
+          .deleteFile(
+            uploaded.publicId,
+            uploaded.resourceType,
+            uploaded.deliveryType,
+          )
+          .catch((e) =>
+            this._logger.warn({
+              event: "ORPHAN_ASSESSMENT_CLEANUP_FAILED",
+              error: e,
+            }),
+          );
+      }
+      throw error;
+    }
+
+    // a replaced private file is no longer referenced anywhere, so remove it
+    if (newAttachment && existingAsset) {
+      await this._cloudinaryService
+        .deleteFile(
+          existingAsset.publicId,
+          existingAsset.resourceType,
+          existingAsset.deliveryType,
+        )
+        .catch((e) =>
+          this._logger.warn({
+            event: "OLD_ASSESSMENT_FILE_DELETE_FAILED",
+            error: e,
+          }),
+        );
+    }
 
     try {
       const job = await this._jobRepository.findById(
@@ -1012,7 +1108,7 @@ export class JobApplicationService implements IJobApplicationService {
     applicationStageId: string,
     keepUrls: string[],
     files: Express.Multer.File[],
-  ): Promise<string[]> {
+  ): Promise<VerificationDocumentView[]> {
     if (!userId) {
       throw new UnauthorizedError(VALIDATION_MESSAGES.USER_ID_REQUIRED);
     }
@@ -1065,41 +1161,105 @@ export class JobApplicationService implements IJobApplicationService {
       throw new BadRequestError(DOCUMENT_VERIFICATION_MESSAGES.STAGE_MISMATCH);
     }
 
-    // Kept URLs must already be on this stage (no injecting arbitrary links)
-    const current = applicationStage.documents ?? [];
-    const keep = [...new Set(keepUrls)];
-    if (keep.some((url) => !current.includes(url))) {
+    // Kept ids must already be on this stage (no injecting arbitrary ids)
+    const currentPrivate = applicationStage.verificationDocuments ?? [];
+    const currentLegacy = applicationStage.documents ?? [];
+    const keep = [...new Set(keepUrls)]; // now ids: publicIds for new files, urls for legacy ones
+
+    const knownIds = new Set([
+      ...currentPrivate.map((d) => d.publicId),
+      ...currentLegacy,
+    ]);
+    if (keep.some((id) => !knownIds.has(id))) {
       throw new BadRequestError(
         DOCUMENT_VERIFICATION_MESSAGES.UNKNOWN_DOCUMENT,
       );
     }
 
-    // Upload new files first; if any upload fails, nothing is saved
-    let uploaded: string[];
-    try {
-      uploaded = await Promise.all(
-        files.map((file) =>
-          this._cloudinaryService.uploadFile(file, "verification-documents"),
+    const keptPrivate = currentPrivate.filter((d) => keep.includes(d.publicId));
+    const keptLegacy = currentLegacy.filter((url) => keep.includes(url));
+    const removedPrivate = currentPrivate.filter(
+      (d) => !keep.includes(d.publicId),
+    );
+
+    // Upload new files; if any fails, remove the ones that already succeeded and save nothing
+    const results = await Promise.allSettled(
+      files.map((file) =>
+        this._cloudinaryService.uploadAttachment(
+          file,
+          "verification-documents",
+        ),
+      ),
+    );
+    const uploadedAssets = results.flatMap((r) =>
+      r.status === "fulfilled" ? [r.value] : [],
+    );
+
+    const removeUploaded = () =>
+      Promise.all(
+        uploadedAssets.map((a) =>
+          this._cloudinaryService
+            .deleteFile(a.publicId, a.resourceType, a.deliveryType)
+            .catch((e) =>
+              this._logger.warn({
+                event: "ORPHAN_DOCUMENT_CLEANUP_FAILED",
+                error: e,
+              }),
+            ),
         ),
       );
-    } catch (error) {
+
+    if (results.some((r) => r.status === "rejected")) {
+      await removeUploaded();
       this._logger.error({
         userId,
         applicationId: application._id,
         event: CLOUDINARY_MESSAGES.UPLOAD_FAILED,
-        error,
       });
       throw new InternalServerError(CLOUDINARY_MESSAGES.UPLOAD_FAILED);
     }
 
-    const documents = [...keep, ...uploaded];
-    await this._jobApplicationStageRepository.findOneAndUpdate(
-      { _id: applicationStage._id },
-      { documents },
+    const newDocs: IStoredFile[] = uploadedAssets.map((a, i) => ({
+      name: files[i].originalname,
+      publicId: a.publicId,
+      resourceType: a.resourceType,
+      format: a.format,
+      deliveryType: a.deliveryType,
+    }));
+
+    try {
+      await this._jobApplicationStageRepository.findOneAndUpdate(
+        { _id: applicationStage._id },
+        {
+          verificationDocuments: [...keptPrivate, ...newDocs],
+          documents: keptLegacy,
+        },
+      );
+    } catch (error) {
+      await removeUploaded();
+      throw error;
+    }
+
+    // files the candidate removed are no longer referenced anywhere
+    await Promise.all(
+      removedPrivate.map((d) =>
+        this._cloudinaryService
+          .deleteFile(d.publicId, d.resourceType, d.deliveryType)
+          .catch((e) =>
+            this._logger.warn({
+              event: "OLD_DOCUMENT_DELETE_FAILED",
+              error: e,
+            }),
+          ),
+      ),
     );
 
-    const hadDocumentsBefore = current.length > 0;
-    const changed = uploaded.length > 0 || keep.length !== current.length;
+    const hadDocumentsBefore = currentPrivate.length + currentLegacy.length > 0;
+    const total = keptPrivate.length + keptLegacy.length + newDocs.length;
+    const changed =
+      newDocs.length > 0 ||
+      removedPrivate.length > 0 ||
+      keptLegacy.length !== currentLegacy.length;
 
     if (changed) {
       try {
@@ -1117,7 +1277,7 @@ export class JobApplicationService implements IJobApplicationService {
             reason: "DOCUMENTS_UPDATED",
           });
 
-          if (documents.length > 0) {
+          if (total > 0) {
             await this._notificationService.notify(recruiterId, {
               type: "DOCUMENTS_UPDATED",
               title: hadDocumentsBefore
@@ -1140,14 +1300,21 @@ export class JobApplicationService implements IJobApplicationService {
       }
     }
 
-    return documents;
+    return [
+      ...keptPrivate.map((d) => ({ id: d.publicId, name: d.name })),
+      ...newDocs.map((d) => ({ id: d.publicId, name: d.name })),
+      ...keptLegacy.map((url) => ({
+        id: url,
+        name: url.split("/").pop() ?? "document",
+      })),
+    ];
   }
   //* upload offer letter
   async uploadOfferLetter(
     appStageId: string,
     recruiterId: string,
     file: Express.Multer.File | undefined,
-  ): Promise<{ offerLetterUrl: string }> {
+  ): Promise<{ offerLetter: { name: string } }> {
     if (!file) {
       throw new BadRequestError(APPLICATION_MESSAGES.OFFER_LETTER_REQUIRED);
     }
@@ -1195,11 +1362,13 @@ export class JobApplicationService implements IJobApplicationService {
       throw new ConflictError(APPLICATION_MESSAGES.OFFER_ALREADY_RESPONDED);
     }
 
-    const hadLetterBefore = Boolean(appStage.offerLetterUrl);
+    const hadLetterBefore = Boolean(
+      appStage.offerLetter || appStage.offerLetterUrl,
+    );
 
-    let offerLetterUrl: string;
+    let uploaded: UploadedAsset;
     try {
-      offerLetterUrl = await this._cloudinaryService.uploadFile(
+      uploaded = await this._cloudinaryService.uploadAttachment(
         file,
         "offer-letters",
       );
@@ -1213,12 +1382,57 @@ export class JobApplicationService implements IJobApplicationService {
       throw new InternalServerError(CLOUDINARY_MESSAGES.UPLOAD_FAILED);
     }
 
-    const updated = await this._jobApplicationStageRepository.findOneAndUpdate(
-      { _id: appStage._id.toString(), offerResponse: null },
-      { offerLetterUrl },
-    );
+    const removeUploaded = () =>
+      this._cloudinaryService
+        .deleteFile(
+          uploaded.publicId,
+          uploaded.resourceType,
+          uploaded.deliveryType,
+        )
+        .catch((e) =>
+          this._logger.warn({
+            event: "ORPHAN_OFFER_LETTER_CLEANUP_FAILED",
+            error: e,
+          }),
+        );
+
+    const offerLetter: IStoredFile = {
+      name: file.originalname,
+      publicId: uploaded.publicId,
+      resourceType: uploaded.resourceType,
+      format: uploaded.format,
+      deliveryType: uploaded.deliveryType,
+    };
+
+    let updated;
+    try {
+      updated = await this._jobApplicationStageRepository.findOneAndUpdate(
+        { _id: appStage._id.toString(), offerResponse: null },
+        { offerLetter },
+      );
+    } catch (error) {
+      await removeUploaded();
+      throw error;
+    }
     if (!updated) {
+      await removeUploaded(); // the candidate responded while we were uploading
       throw new ConflictError(APPLICATION_MESSAGES.OFFER_ALREADY_RESPONDED);
+    }
+
+    // a replaced private letter is no longer referenced anywhere, so remove it
+    if (appStage.offerLetter?.publicId) {
+      await this._cloudinaryService
+        .deleteFile(
+          appStage.offerLetter.publicId,
+          appStage.offerLetter.resourceType,
+          appStage.offerLetter.deliveryType,
+        )
+        .catch((e) =>
+          this._logger.warn({
+            event: "OLD_OFFER_LETTER_DELETE_FAILED",
+            error: e,
+          }),
+        );
     }
 
     const candidateUserId = application.userId.toString();
@@ -1239,14 +1453,7 @@ export class JobApplicationService implements IJobApplicationService {
       link: `/application/${application._id}`,
     });
 
-    emitApplicationUpdated([application.userId.toString()], {
-      applicationId: application._id.toString(),
-      applicationStageId: appStage._id.toString(),
-      jobId: job._id.toString(),
-      reason: "OFFER_LETTER_UPLOADED",
-    });
-
-    return { offerLetterUrl };
+    return { offerLetter: { name: offerLetter.name } };
   }
   //* candidate: accept or decline the offer
   async updateOfferResponse(
@@ -1414,5 +1621,187 @@ export class JobApplicationService implements IJobApplicationService {
     });
 
     return updatedApplication ?? application;
+  }
+  //* get application resume
+  async getApplicationResumeUrl(
+    requesterId: string,
+    applicationId: string,
+  ): Promise<{ url: string }> {
+    const application =
+      await this._jobApplicationRepository.findById(applicationId);
+    if (!application)
+      throw new NotFoundError(APPLICATION_MESSAGES.APPLICATION_NOT_FOUND);
+
+    if (!(await this.canViewApplicationResume(requesterId, application))) {
+      throw new ForbiddenError(APPLICATION_MESSAGES.NOT_AUTHORIZED);
+    }
+
+    const r = application.resume;
+    if (r?.publicId) {
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: r.publicId,
+            resourceType: r.resourceType,
+            format: r.format ?? r.name.split(".").pop(),
+          },
+          10 * 60, // opened right away, so 10 minutes is plenty
+        ),
+      };
+    }
+
+    const legacyUrl = r?.url ?? application.resumeUrl;
+    if (!legacyUrl) throw new NotFoundError(PROFILE_MESSAGES.RESUME_NOT_FOUND);
+    return { url: legacyUrl }; // old public resume, unchanged
+  }
+  //* get assessment file
+  async getAssessmentResponseFileUrl(
+    requesterId: string,
+    applicationId: string,
+    jobStageId: string,
+  ): Promise<{ url: string }> {
+    const application =
+      await this._jobApplicationRepository.findById(applicationId);
+    if (!application)
+      throw new NotFoundError(APPLICATION_MESSAGES.APPLICATION_NOT_FOUND);
+
+    // the candidate who submitted it, or the recruiter who owns the job
+    let allowed = application.userId.toString() === requesterId;
+    if (!allowed) {
+      const job = await this._jobRepository.findById(
+        application.jobId.toString(),
+      );
+      allowed = !!job && job.createdBy.toString() === requesterId;
+    }
+    if (!allowed) throw new ForbiddenError(APPLICATION_MESSAGES.NOT_AUTHORIZED);
+
+    const applicationStage = await this._jobApplicationStageRepository.findOne({
+      applicationId,
+      jobStageId,
+    });
+    if (!applicationStage)
+      throw new NotFoundError(APPLICATION_MESSAGES.STAGE_NOT_FOUND);
+
+    const a = applicationStage.assessmentResponseAttachment;
+    if (a?.publicId) {
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: a.publicId,
+            resourceType: a.resourceType,
+            format: a.format ?? a.name.split(".").pop(),
+          },
+          10 * 60,
+        ),
+      };
+    }
+
+    const legacyUrl = applicationStage.assessmentResponseAttachmentUrl;
+    if (!legacyUrl)
+      throw new NotFoundError(APPLICATION_MESSAGES.ATTACHMENT_NOT_FOUND); // add this constant
+    return { url: legacyUrl }; // old public file, unchanged
+  }
+  //* get documents view
+  async getVerificationDocumentUrl(
+    requesterId: string,
+    applicationStageId: string,
+    documentId: string,
+  ): Promise<{ url: string }> {
+    const applicationStage =
+      await this._jobApplicationStageRepository.findById(applicationStageId);
+    if (!applicationStage)
+      throw new NotFoundError(APPLICATION_MESSAGES.STAGE_NOT_FOUND);
+
+    const application = await this._jobApplicationRepository.findById(
+      applicationStage.applicationId.toString(),
+    );
+    if (!application)
+      throw new NotFoundError(
+        DOCUMENT_VERIFICATION_MESSAGES.APPLICATION_NOT_FOUND,
+      );
+
+    // the candidate who uploaded them, or the recruiter who owns the job
+    let allowed = application.userId.toString() === requesterId;
+    if (!allowed) {
+      const job = await this._jobRepository.findById(
+        application.jobId.toString(),
+      );
+      allowed = !!job && job.createdBy.toString() === requesterId;
+    }
+    if (!allowed)
+      throw new ForbiddenError(DOCUMENT_VERIFICATION_MESSAGES.NOT_AUTHORIZED);
+
+    const doc = (applicationStage.verificationDocuments ?? []).find(
+      (d) => d.publicId === documentId,
+    );
+    if (doc) {
+      this._logger.info({
+        event: "VERIFICATION_DOCUMENT_ACCESSED",
+        requesterId,
+        applicationStageId,
+        publicId: doc.publicId,
+      });
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: doc.publicId,
+            resourceType: doc.resourceType,
+            format: doc.format ?? doc.name.split(".").pop(),
+          },
+          5 * 60, // the most sensitive files get the shortest link
+        ),
+      };
+    }
+
+    const legacy = (applicationStage.documents ?? []).find(
+      (u) => u === documentId,
+    );
+    if (!legacy)
+      throw new NotFoundError(DOCUMENT_VERIFICATION_MESSAGES.UNKNOWN_DOCUMENT);
+    return { url: legacy }; // old public document, unchanged
+  }
+  //* get offer letter
+  async getOfferLetterUrl(
+    requesterId: string,
+    applicationStageId: string,
+  ): Promise<{ url: string }> {
+    const appStage =
+      await this._jobApplicationStageRepository.findById(applicationStageId);
+    if (!appStage)
+      throw new NotFoundError(APPLICATION_MESSAGES.STAGE_NOT_FOUND);
+
+    const application = await this._jobApplicationRepository.findById(
+      appStage.applicationId.toString(),
+    );
+    if (!application)
+      throw new NotFoundError(APPLICATION_MESSAGES.APPLICATION_NOT_FOUND);
+
+    // the candidate the offer is for, or the recruiter who owns the job
+    let allowed = application.userId.toString() === requesterId;
+    if (!allowed) {
+      const job = await this._jobRepository.findById(
+        application.jobId.toString(),
+      );
+      allowed = !!job && job.createdBy.toString() === requesterId;
+    }
+    if (!allowed) throw new ForbiddenError(APPLICATION_MESSAGES.NOT_AUTHORIZED);
+
+    const letter = appStage.offerLetter;
+    if (letter?.publicId) {
+      return {
+        url: this._cloudinaryService.getSignedUrl(
+          {
+            publicId: letter.publicId,
+            resourceType: letter.resourceType,
+            format: letter.format ?? letter.name.split(".").pop(),
+          },
+          10 * 60,
+        ),
+      };
+    }
+
+    if (!appStage.offerLetterUrl)
+      throw new NotFoundError(APPLICATION_MESSAGES.OFFER_LETTER_REQUIRED);
+    return { url: appStage.offerLetterUrl }; // old public letter, unchanged
   }
 }

@@ -19,6 +19,7 @@ import {
 import CurrentPlanCard from "../components/PlanCard";
 import { useFCM } from "../../../../../context/FCMContext";
 import { useNavigate } from "react-router-dom";
+import { getCompanyDocumentApi } from "../../../../shared/services/companyServices";
 
 type VerificationStatus = "approved" | "pending" | "rejected" | "not_submitted";
 
@@ -47,7 +48,7 @@ type CompanyDetails = {
   country: string;
   zip: string;
   description: string;
-  document: string;
+  document: { name: string } | null;
   isActive: boolean;
   website?: string;
   profilePicture?: string; // if added
@@ -97,6 +98,7 @@ export default function ProfilePage() {
   );
 
   const [enablingNotifications, setEnablingNotifications] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const handleEnableNotifications = async () => {
     try {
@@ -133,10 +135,44 @@ export default function ProfilePage() {
 
   const isEditDisabled = verificationStatus.status === "pending";
 
-  const fileUrl = companyDetails?.document;
-  const downloadUrl = fileUrl?.replace("/upload/", "/upload/fl_attachment/");
-  const fileName = fileUrl?.split("/").pop();
-  const isPdf = fileUrl?.toLowerCase().includes(".pdf");
+  const fileName = companyDetails?.document?.name;
+  const isPdf = !!fileName?.toLowerCase().endsWith(".pdf");
+
+  const loadDocument = async () => {
+    const url = await getCompanyDocumentApi(companyDetails!.id);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Could not load document");
+    const blob = await res.blob();
+    // set the PDF type so the iframe displays it instead of downloading it
+    const file = isPdf ? new Blob([blob], { type: "application/pdf" }) : blob;
+    return URL.createObjectURL(file);
+  };
+
+  const handlePreview = async () => {
+    try {
+      setPreviewUrl(await loadDocument());
+    } catch {
+      toast.error("Unable to preview document");
+    }
+  };
+
+  const handleDownload = async () => {
+    try {
+      const url = await loadDocument();
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName ?? "document";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error("Unable to download document");
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+  };
 
   const getProfile = async () => {
     try {
@@ -441,7 +477,7 @@ export default function ProfilePage() {
                     Verification Documents
                   </h3>
 
-                  {fileUrl ? (
+                  {fileName ? (
                     <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
                       {/* LEFT SIDE */}
                       <div className="flex items-center gap-3">
@@ -463,19 +499,19 @@ export default function ProfilePage() {
                       <div className="flex items-center gap-2">
                         {/* ✅ PREVIEW */}
                         <button
-                          onClick={() => setIsPreviewOpen(true)}
+                          onClick={handlePreview}
                           className="text-xs px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-100"
                         >
                           Preview
                         </button>
 
                         {/* ✅ DOWNLOAD */}
-                        <a
-                          href={downloadUrl}
+                        <button
+                          onClick={handleDownload}
                           className="text-xs px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-800"
                         >
                           Download
-                        </a>
+                        </button>
                       </div>
                     </div>
                   ) : (
@@ -585,6 +621,7 @@ export default function ProfilePage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm">
           <div className="bg-white rounded-xl p-6 w-full max-w-lg shadow-xl">
             <VerifyForm
+              mode="edit"
               onClose={() => setShowEditModal(false)}
               onSubmit={handleEditSubmit}
               initialData={companyDetails ?? null}
@@ -684,10 +721,10 @@ export default function ProfilePage() {
           </form>
         </Modal>
       )}
-      {isPreviewOpen && fileUrl && (
+      {previewUrl && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-          onClick={() => setIsPreviewOpen(false)} // ✅ close on outside click
+          onClick={() => setPreviewUrl("")} // ✅ close on outside click
         >
           {/* Modal Box */}
           <div
@@ -696,7 +733,7 @@ export default function ProfilePage() {
           >
             {/* Close Button */}
             <button
-              onClick={() => setIsPreviewOpen(false)}
+              onClick={() => setPreviewUrl("")}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-800"
             >
               ✕
@@ -711,13 +748,13 @@ export default function ProfilePage() {
             <div className="w-full h-[500px] rounded-lg overflow-hidden border">
               {isPdf ? (
                 <iframe
-                  src={fileUrl}
+                  src={previewUrl}
                   className="w-full h-full"
                   title="PDF Preview"
                 />
               ) : (
                 <img
-                  src={fileUrl}
+                  src={previewUrl}
                   alt="Preview"
                   className="w-full h-full object-contain"
                 />

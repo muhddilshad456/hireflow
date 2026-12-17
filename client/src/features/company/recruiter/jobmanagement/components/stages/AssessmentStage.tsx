@@ -21,6 +21,10 @@ import {
 } from "../../services/jobServices";
 import toast from "react-hot-toast";
 import { ApplicationStatusBadge } from "../../../shared/components/ApplicationStatusBadge";
+import {
+  getApplicationResumeUrl,
+  getAssessmentResponseFileUrl,
+} from "../../../../../shared/services/applicationService";
 
 interface StageComponentProps {
   stage: StageDetail;
@@ -192,13 +196,42 @@ export function AssessmentStage({ stage }: StageComponentProps) {
   const { refetchJob } = useOutletContext<JobLayoutOutletContext>();
   const [modalOpen, setModalOpen] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
 
   const hasTask = Boolean(
     stage.assessmentTaskDescription || stage.assessmentTaskAttachmentUrl,
   );
 
-  const handleViewCV = (resumeUrl?: string) => {
-    if (resumeUrl) window.open(resumeUrl, "_blank");
+  const openSigned = async (
+    key: string,
+    getUrl: () => Promise<{ data: { url: string } }>,
+  ) => {
+    if (openingKey) return;
+    setOpeningKey(key);
+    const win = window.open("", "_blank");
+    try {
+      const res = await getUrl();
+      if (win) win.location.href = res.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(err?.response?.data?.message ?? "Couldn't open the file.");
+    } finally {
+      setOpeningKey(null);
+    }
+  };
+
+  const handleViewCV = (applicationId?: string) => {
+    if (!applicationId) return;
+    openSigned(`cv-${applicationId}`, () =>
+      getApplicationResumeUrl(applicationId),
+    );
+  };
+
+  const handleViewResponseFile = (applicationId?: string) => {
+    if (!applicationId) return;
+    openSigned(`resp-${applicationId}`, () =>
+      getAssessmentResponseFileUrl(applicationId, stage._id),
+    );
   };
 
   const handleAccept = async (applicationStageId: string | null) => {
@@ -312,10 +345,13 @@ export function AssessmentStage({ stage }: StageComponentProps) {
               const appStageId = appStage?._id;
 
               const responseText = appStage?.assessmentResponseText;
-              const responseFileUrl = appStage?.assessmentResponseAttachmentUrl;
               const submittedAt = appStage?.assessmentSubmittedAt;
+              const hasResponseFile = Boolean(
+                appStage?.assessmentResponseAttachment ||
+                appStage?.assessmentResponseAttachmentUrl,
+              );
               const hasResponse = Boolean(
-                responseText || responseFileUrl || submittedAt,
+                responseText || hasResponseFile || submittedAt,
               );
 
               const isUpdating = updatingId === appStageId;
@@ -353,8 +389,9 @@ export function AssessmentStage({ stage }: StageComponentProps) {
                       {/* Action Buttons */}
                       <div className="mt-4 flex flex-wrap items-center gap-2">
                         <button
-                          onClick={() => handleViewCV(c.application?.resumeUrl)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
+                          onClick={() => handleViewCV(c.application?._id)}
+                          disabled={openingKey === `cv-${c.application?._id}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
                         >
                           <FileText className="h-3.5 w-3.5" />
                           View CV
@@ -455,17 +492,22 @@ export function AssessmentStage({ stage }: StageComponentProps) {
                           </p>
                         )}
 
-                        {responseFileUrl ? (
-                          <a
-                            href={responseFileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 font-medium text-emerald-600 hover:underline"
+                        {hasResponseFile ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleViewResponseFile(c.application?._id)
+                            }
+                            disabled={
+                              openingKey === `resp-${c.application?._id}`
+                            }
+                            className="inline-flex items-center gap-1.5 font-medium text-emerald-600 hover:underline disabled:opacity-60"
                           >
                             <Paperclip className="h-3.5 w-3.5" />
-                            View Response Attachment
+                            {appStage?.assessmentResponseAttachment?.name ??
+                              "View Response Attachment"}
                             <ExternalLink className="h-3 w-3" />
-                          </a>
+                          </button>
                         ) : (
                           <p className="text-[11px] italic text-slate-400">
                             No file attached.

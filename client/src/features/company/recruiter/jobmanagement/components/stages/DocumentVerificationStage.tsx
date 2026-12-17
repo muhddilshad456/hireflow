@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { CheckCircle2, FileText, Pencil, Plus, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  FileText,
+  Loader2,
+  Pencil,
+  Plus,
+  XCircle,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import type { JobLayoutOutletContext } from "../../pages/JobDetailsLayout";
 import type { StageDetail } from "../StageRenderer";
@@ -10,6 +17,7 @@ import {
 } from "../../services/jobServices";
 import { ApplicationStatusBadge } from "../../../shared/components/ApplicationStatusBadge";
 import type { StageStatus } from "../../../../../../types/applicaionTypes";
+import { getVerificationDocumentUrl } from "../../../../../shared/services/applicationService";
 
 interface StageComponentProps {
   stage: StageDetail;
@@ -35,6 +43,14 @@ const fileNameFromUrl = (url: string, index: number) => {
     return `Document ${index + 1}`;
   }
 };
+
+// accepts both shapes: new { id, name } objects and legacy plain url strings
+const normalizeDocuments = (raw: unknown): VerificationDocument[] =>
+  (Array.isArray(raw) ? raw : []).map((d: any, i: number) =>
+    typeof d === "string"
+      ? { id: d, name: fileNameFromUrl(d, i) }
+      : { id: d.id, name: d.name || `Document ${i + 1}` },
+  );
 
 const statusConfig: Record<StageStatus, { label: string; cls: string }> = {
   PASSED: {
@@ -62,6 +78,11 @@ const StatusBadge = ({ status }: { status: StageStatus }) => {
     </span>
   );
 };
+
+interface VerificationDocument {
+  id: string; // publicId for new private files, the old url for legacy ones
+  name: string;
+}
 
 export function DocumentVerificationStage({ stage }: StageComponentProps) {
   const { refetchJob } = useOutletContext<JobLayoutOutletContext>();
@@ -106,6 +127,7 @@ export function DocumentVerificationStage({ stage }: StageComponentProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [failingId, setFailingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
 
   const handlePass = async (applicationStageId: string) => {
     setBusyId(applicationStageId);
@@ -117,6 +139,29 @@ export function DocumentVerificationStage({ stage }: StageComponentProps) {
       toast.error(err?.response?.data?.message ?? "Something went wrong.");
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleViewDocument = async (
+    applicationStageId: string,
+    doc: VerificationDocument,
+  ) => {
+    const key = `${applicationStageId}:${doc.id}`;
+    if (openingKey) return;
+    setOpeningKey(key);
+
+    // open the tab inside the click so popup blockers allow it, then point it at the signed link
+    const win = window.open("", "_blank");
+    try {
+      const res = await getVerificationDocumentUrl(applicationStageId, doc.id);
+      if (win) win.location.href = res.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(
+        err?.response?.data?.message ?? "Couldn't open the document.",
+      );
+    } finally {
+      setOpeningKey(null);
     }
   };
 
@@ -225,7 +270,7 @@ export function DocumentVerificationStage({ stage }: StageComponentProps) {
         <div className="mt-4 space-y-3">
           {stage.candidates.map((c) => {
             const id = c._id;
-            const docs: string[] = c.applicationStage?.documents ?? [];
+            const docs = normalizeDocuments(c.applicationStage?.documents);
             const isOpen = c.status === "IN_PROGRESS";
             const busy = busyId === id;
             const failing = failingId === id;
@@ -265,21 +310,26 @@ export function DocumentVerificationStage({ stage }: StageComponentProps) {
                     </p>
                   ) : (
                     <ul className="mt-2 flex flex-wrap gap-2">
-                      {docs.map((url, i) => (
-                        <li key={url}>
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-blue-600 transition hover:bg-slate-50"
-                          >
-                            <FileText className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {fileNameFromUrl(url, i)}
-                            </span>
-                          </a>
-                        </li>
-                      ))}
+                      {docs.map((doc) => {
+                        const opening = openingKey === `${id}:${doc.id}`;
+                        return (
+                          <li key={doc.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleViewDocument(id, doc)}
+                              disabled={opening}
+                              className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-blue-600 transition hover:bg-slate-50 disabled:opacity-60"
+                            >
+                              {opening ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              ) : (
+                                <FileText className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">{doc.name}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

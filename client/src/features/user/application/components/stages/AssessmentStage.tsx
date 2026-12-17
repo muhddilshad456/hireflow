@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import type { StageComponentProps } from "../StageRenderer";
 import {
   addOrEditAssessmentResponse,
   getJobStageDetails,
 } from "../../services/applicatioServices";
+import { getAssessmentResponseFileUrl } from "../../../../shared/services/applicationService";
 
 interface JobStageData {
   assessmentTaskDescription?: string;
@@ -13,16 +15,20 @@ interface JobStageData {
 interface ApplicationStageData {
   status: "IN_PROGRESS" | "PASSED" | "FAILED";
   assessmentResponseText?: string;
-  assessmentResponseAttachmentUrl?: string;
+  assessmentResponseAttachment?: { name: string }; // new private uploads
+  assessmentResponseAttachmentUrl?: string; // legacy public uploads
   assessmentSubmittedAt?: string;
 }
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // must match the backend assessmentUpload limit
 
 export function AssessmentStage({ stage, application }: StageComponentProps) {
   const applicationId = application.applicationId;
   const jobStageId = stage.id;
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [jobStage, setJobStage] = useState<JobStageData | null>(null);
   const [applicationStage, setApplicationStage] =
     useState<ApplicationStageData | null>(null);
@@ -31,18 +37,18 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [openingFile, setOpeningFile] = useState(false);
 
   const fetchDetails = async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const res = await getJobStageDetails(applicationId, jobStageId);
-      console.log("res of fetch assessment stage details : ", res);
       setJobStage(res.data.jobStage);
       setApplicationStage(res.data.applicationStage);
       setText(res.data.applicationStage?.assessmentResponseText ?? "");
     } catch (err) {
-      setError("Failed to load assessment details. Please try again.");
+      setLoadError("Failed to load assessment details. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -57,35 +63,67 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
     applicationStage?.status === "PASSED" ||
     applicationStage?.status === "FAILED";
 
-  const hasResponse =
-    !!applicationStage?.assessmentResponseText ||
+  const hasAttachment =
+    !!applicationStage?.assessmentResponseAttachment ||
     !!applicationStage?.assessmentResponseAttachmentUrl;
 
+  const hasResponse =
+    !!applicationStage?.assessmentResponseText || hasAttachment;
+
+  const attachmentLabel =
+    applicationStage?.assessmentResponseAttachment?.name ?? "uploaded file";
+
+  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0] ?? null;
+    if (picked && picked.size > MAX_FILE_SIZE) {
+      setFormError("File is too large (max 10 MB).");
+      e.target.value = "";
+      return;
+    }
+    setFormError(null);
+    setFile(picked);
+  };
+
+  const handleViewFile = async () => {
+    if (openingFile) return;
+    setOpeningFile(true);
+
+    // open the tab inside the click so popup blockers allow it, then point it at the signed link
+    const win = window.open("", "_blank");
+    try {
+      const res = await getAssessmentResponseFileUrl(applicationId, jobStageId);
+      if (win) win.location.href = res.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(err?.response?.data?.message ?? "Couldn't open the file.");
+    } finally {
+      setOpeningFile(false);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!text.trim() && !file) {
-      setError("Please add a text response or upload a file.");
+    if (!text.trim() && !file && !hasAttachment) {
+      setFormError("Please add a text response or upload a file.");
       return;
     }
 
     setSubmitting(true);
-    setError(null);
+    setFormError(null);
 
     try {
       const formData = new FormData();
       if (text.trim()) formData.append("text", text.trim());
       if (file) formData.append("file", file);
 
-      let res = await addOrEditAssessmentResponse(
-        applicationId,
-        jobStageId,
-        formData,
-      );
-      console.log("result of add or edit assessment response : ", res);
+      await addOrEditAssessmentResponse(applicationId, jobStageId, formData);
       setIsEditing(false);
       setFile(null);
       await fetchDetails();
-    } catch (err) {
-      setError("Failed to save your response. Please try again.");
+    } catch (err: any) {
+      setFormError(
+        err?.response?.data?.message ??
+          "Failed to save your response. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -101,11 +139,11 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
         </p>
       )}
 
-      {!loading && error && (
-        <p className="mt-2 text-[13px] text-red-500">{error}</p>
+      {!loading && loadError && (
+        <p className="mt-2 text-[13px] text-red-500">{loadError}</p>
       )}
 
-      {!loading && !error && (
+      {!loading && !loadError && (
         <>
           {/* Task section */}
           {!jobStage?.assessmentTaskDescription ? (
@@ -155,17 +193,17 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
                         </p>
                       )}
                       <div className="mt-2 flex items-center gap-3">
-                        {applicationStage?.assessmentResponseAttachmentUrl && (
-                          <a
-                            href={
-                              applicationStage.assessmentResponseAttachmentUrl
-                            }
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-block text-[13px] font-medium text-emerald-700 hover:underline"
+                        {hasAttachment && (
+                          <button
+                            type="button"
+                            onClick={handleViewFile}
+                            disabled={openingFile}
+                            className="inline-block text-[13px] font-medium text-emerald-700 hover:underline disabled:opacity-60"
                           >
-                            View uploaded file
-                          </a>
+                            {openingFile
+                              ? "Opening..."
+                              : `View ${attachmentLabel}`}
+                          </button>
                         )}
                         <button
                           type="button"
@@ -205,16 +243,19 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
 
                   <input
                     type="file"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    onChange={handleFilePick}
                     className="mt-3 text-[13px] text-slate-600"
                   />
 
-                  {applicationStage?.assessmentResponseAttachmentUrl &&
-                    !file && (
-                      <p className="mt-1 text-[12px] text-slate-400">
-                        Leave empty to keep your previously uploaded file.
-                      </p>
-                    )}
+                  {hasAttachment && !file && (
+                    <p className="mt-1 text-[12px] text-slate-400">
+                      Leave empty to keep your previously uploaded file.
+                    </p>
+                  )}
+
+                  {formError && (
+                    <p className="mt-2 text-[13px] text-red-500">{formError}</p>
+                  )}
 
                   <div className="mt-3 flex gap-2">
                     <button
@@ -231,6 +272,7 @@ export function AssessmentStage({ stage, application }: StageComponentProps) {
                       onClick={() => {
                         setIsEditing(false);
                         setFile(null);
+                        setFormError(null);
                         setText(applicationStage?.assessmentResponseText ?? "");
                       }}
                       className="rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50"

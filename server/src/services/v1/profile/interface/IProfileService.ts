@@ -1,8 +1,12 @@
-import { Types } from "mongoose";
+import { HydratedDocument, Types } from "mongoose";
 import { ProfileArrayField } from "../../../../constants/profile/profile.constents";
 import { IUserProfile } from "../../../../models/profiles/user.profile.model";
 import { UserRole } from "../../../../constants/roles";
 
+export type UserProfileData = Omit<
+  IUserProfile,
+  keyof HydratedDocument<IUserProfile>
+>;
 export interface UserProfileResponse {
   user: {
     id: Types.ObjectId;
@@ -11,7 +15,7 @@ export interface UserProfileResponse {
     profilePicture?: string;
     role: UserRole;
   };
-  profile: IUserProfile | null;
+  profile: UserProfileData | null;
 }
 
 export interface IProfileService {
@@ -31,7 +35,7 @@ export interface IProfileService {
     userId: string,
     file: Express.Multer.File,
     title: string,
-  ): Promise<IUserProfile | null>;
+  ): Promise<UserProfileData | null>;
   removeResume(userId: string, resumeId: string): Promise<boolean>;
   addProfileItem(
     userId: string,

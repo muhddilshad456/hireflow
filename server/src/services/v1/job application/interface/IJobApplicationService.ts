@@ -4,6 +4,7 @@ import {
   UpdateApplicationStageResult,
   GetMyApplicationsFilters,
   MyApplicationsResponse,
+  VerificationDocumentView,
 } from "../../../../interfaces/application/application";
 import { IJobApplication } from "../../../../models/job-application/job.application.model";
 import { IJobApplicationStage } from "../../../../models/job-application/job.application.stage.model";
@@ -48,16 +49,34 @@ export interface IJobApplicationService {
     applicationStageId: string,
     keepUrls: string[],
     files: Express.Multer.File[],
-  ): Promise<string[]>;
+  ): Promise<VerificationDocumentView[]>;
   uploadOfferLetter(
     appStageId: string,
     recruiterId: string,
     file: Express.Multer.File | undefined,
-  ): Promise<{ offerLetterUrl: string }>;
+  ): Promise<{ offerLetter: { name: string } }>;
   updateOfferResponse(
     appStageId: string,
     userId: string,
     response: string,
   ): Promise<{ offerResponse: "ACCEPTED" | "DECLINED" }>;
   withdrawApplication(appId: string, userId: string): Promise<IJobApplication>;
+  getApplicationResumeUrl(
+    requesterId: string,
+    applicationId: string,
+  ): Promise<{ url: string }>;
+  getAssessmentResponseFileUrl(
+    requesterId: string,
+    applicationId: string,
+    jobStageId: string,
+  ): Promise<{ url: string }>;
+  getVerificationDocumentUrl(
+    requesterId: string,
+    applicationStageId: string,
+    documentId: string,
+  ): Promise<{ url: string }>;
+  getOfferLetterUrl(
+    requesterId: string,
+    applicationStageId: string,
+  ): Promise<{ url: string }>;
 }

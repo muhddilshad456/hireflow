@@ -566,6 +566,7 @@ export function ChatPage() {
     const fetchMessages = async () => {
       try {
         const result = await getMessages(conversation._id);
+        console.log("result of messges fetch : ", result);
         setMessages(result.data);
       } catch (error: any) {
         console.error(error?.response ?? error);

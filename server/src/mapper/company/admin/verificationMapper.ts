@@ -1,12 +1,13 @@
 import mongoose from "mongoose";
 import { VerificationStatus } from "../../../constants/companyStatus";
 import { VerifyReqDto } from "../../../dtos/v1/company/admin/request-dtos/verifyReqDto";
+import { IStoredFile } from "../../../models/job-application/job.application.stage.model";
 
 export class CompanyVerificationMapper {
   static toVerificationEntity(
     dto: VerifyReqDto,
     userId: string,
-    documentUrl: string,
+    documentFile: IStoredFile,
     profilePictureUrl: string | null,
   ) {
     return {
@@ -22,7 +23,7 @@ export class CompanyVerificationMapper {
       state: dto.state,
       city: dto.city,
       zip: dto.zip,
-      document: documentUrl,
+      documentFile,
       profilePicture: profilePictureUrl,
       companyId: null,
       verificationType: dto.verificationType,

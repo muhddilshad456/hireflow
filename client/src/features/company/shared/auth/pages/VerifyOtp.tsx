@@ -7,6 +7,15 @@ import {
 } from "../../../../shared/services/authService";
 import toast from "react-hot-toast";
 
+const hireFlowTheme = {
+  primary: "#6abf4b",
+  primaryHover: "#509e35",
+  primaryShadow: "#8abf4b",
+  tint: "#f5f5f0",
+  ring: "rgba(106,191,75,0.18)",
+  text: "#1a1a1a",
+};
+
 export default function VerifyOtp() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -129,6 +138,7 @@ export default function VerifyOtp() {
             onBack={handleBack}
             error={error}
             loading={loading}
+            theme={hireFlowTheme}
           />
         </div>
       </div>

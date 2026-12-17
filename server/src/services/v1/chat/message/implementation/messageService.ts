@@ -20,6 +20,7 @@ import { IChatEventPublisher } from "../../../../../events/chat/interface/IChatE
 import { UnreadUpdatePayload } from "../../../../../interfaces/chat/conversation";
 import { INotificationService } from "../../../notification/interface/INotificationService";
 import { UploadedAsset } from "../../../../../types/cloudinary";
+import { IFile } from "../../../../../interfaces/file/file";
 
 @injectable()
 export class MessageService implements IMessageService {
@@ -38,6 +39,17 @@ export class MessageService implements IMessageService {
     private _logger: Logger,
   ) {}
   //* helper
+  private withAccess<T extends { attachment?: IFile }>(msg: T): T {
+    const a = msg.attachment;
+    if (!a?.publicId || a.deliveryType !== "authenticated") return msg; // legacy messages unchanged
+    const url = this._cloudinaryService.getSignedUrl({
+      publicId: a.publicId, // narrowed to string here
+      resourceType: a.resourceType,
+      format: a.format,
+    });
+    return { ...msg, attachment: { ...a, url } };
+  }
+
   private async emitUnreadUpdate(
     convo: IConversation,
     receiverId: Types.ObjectId,
@@ -103,7 +115,7 @@ export class MessageService implements IMessageService {
     senderRole: SenderRole;
     content?: string;
     attachment?: Express.Multer.File;
-  }): Promise<IMessage> {
+  }): Promise<MessageEntity> {
     const content = params.content?.trim();
     if (!content && !params.attachment)
       throw new BadRequestError(MSG_MESSAGES.MESSAGE_EMPTY);
@@ -139,7 +151,11 @@ export class MessageService implements IMessageService {
       // don't leave an orphaned file if the DB write fails
       if (uploaded) {
         await this._cloudinaryService
-          .deleteFile(uploaded.publicId, uploaded.resourceType)
+          .deleteFile(
+            uploaded.publicId,
+            uploaded.resourceType,
+            uploaded.deliveryType,
+          )
           .catch(() => undefined);
       }
       throw error;
@@ -154,9 +170,11 @@ export class MessageService implements IMessageService {
       message.createdAt ?? new Date(),
     );
 
+    const clientMessage = this.withAccess(message.toObject());
+
     this._eventPublisher.publishNewMessage(
       params.conversationId.toString(),
-      message,
+      clientMessage,
     );
 
     const recipientId = convo.recruiterId.equals(params.senderId)
@@ -177,7 +195,7 @@ export class MessageService implements IMessageService {
       message: `You have a new message.`,
     });
 
-    return message;
+    return clientMessage;
   }
   //* get messages
   async getMessages(
@@ -188,12 +206,13 @@ export class MessageService implements IMessageService {
   ): Promise<MessageEntity[]> {
     await this.assertActiveParticipant(conversationId, userId);
     const cursorId = cursor ? new Types.ObjectId(cursor) : undefined;
-    return this._messageRepository.findByConversation(
+    const messages = await this._messageRepository.findByConversation(
       conversationId,
       userId,
       cursorId,
       limit,
     );
+    return messages.map((m) => this.withAccess(m));
   }
   //* mark as read
   async markAsRead(
@@ -209,7 +228,7 @@ export class MessageService implements IMessageService {
     });
     await this.emitUnreadUpdate(convo, userId);
   }
-
+  //* get unread conversation count for job
   async getUnreadConversationCountForJob(
     recruiterId: Types.ObjectId,
     jobId: Types.ObjectId,
@@ -227,7 +246,7 @@ export class MessageService implements IMessageService {
     );
     return counts.length;
   }
-
+  //* get unread count for application
   async getUnreadCountForApplication(
     userId: Types.ObjectId,
     applicationId: Types.ObjectId,
@@ -287,6 +306,7 @@ export class MessageService implements IMessageService {
         await this._cloudinaryService.deleteFile(
           message.attachment.publicId,
           message.attachment.resourceType,
+          message.attachment.deliveryType,
         );
       } catch (error) {
         this._logger.warn({

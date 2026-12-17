@@ -52,4 +52,24 @@ export interface IJobApplicationController {
     res: Response,
     next: NextFunction,
   ): Promise<void>;
+  getApplicationResume(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
+  getAssessmentResponseFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
+  getVerificationDocumentFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
+  getOfferLetterFile(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void>;
 }

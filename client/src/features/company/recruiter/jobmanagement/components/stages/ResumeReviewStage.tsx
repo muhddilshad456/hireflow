@@ -11,6 +11,7 @@ import type { StageDetail } from "../StageRenderer";
 import { updateJobApplicationStage } from "../../services/jobServices";
 import toast from "react-hot-toast";
 import { ApplicationStatusBadge } from "../../../shared/components/ApplicationStatusBadge";
+import { getApplicationResumeUrl } from "../../../../../shared/services/applicationService";
 
 interface StageComponentProps {
   stage: StageDetail;
@@ -35,12 +36,16 @@ export function ResumeReviewStage({ stage }: StageComponentProps) {
     );
   }
 
-  const handleViewCV = (applicationStageId: string) => {
-    const candidate = stage.candidates.find(
-      (c) => c?.applicationStage?._id === applicationStageId,
-    );
-    if (candidate?.application?.resumeUrl) {
-      window.open(candidate.application.resumeUrl, "_blank");
+  const handleViewCV = async (applicationId?: string) => {
+    if (!applicationId) return;
+
+    const win = window.open("", "_blank");
+    try {
+      const result = await getApplicationResumeUrl(applicationId);
+      if (win) win.location.href = result.data.url;
+    } catch (err: any) {
+      win?.close();
+      toast.error(err?.response?.data?.message ?? "Couldn't open the resume.");
     }
   };
 
@@ -105,7 +110,7 @@ export function ResumeReviewStage({ stage }: StageComponentProps) {
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
-                      onClick={() => handleViewCV(c?.applicationStage?._id)}
+                      onClick={() => handleViewCV(c?.application?._id)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
                     >
                       <FileText className="h-3.5 w-3.5" /> View CV
