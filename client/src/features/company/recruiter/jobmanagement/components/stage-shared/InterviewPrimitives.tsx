@@ -55,7 +55,7 @@ export const CandidateHeader: React.FC<{
   resumeUrl?: string;
   onViewCV?: () => void;
   onChat?: () => void;
-}> = ({ name, experienceYears, skills, resumeUrl, onViewCV, onChat }) => (
+}> = ({ name, experienceYears, skills, onViewCV, onChat }) => (
   <div>
     <h3 className="text-sm font-semibold text-gray-900">{name}</h3>
     {(experienceYears || skills?.length) && (

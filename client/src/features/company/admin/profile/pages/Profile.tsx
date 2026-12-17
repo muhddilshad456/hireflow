@@ -82,7 +82,6 @@ export default function ProfilePage() {
     useState<VerificationData>({ status: "not_submitted", adminNote: "" });
   const [showEditModal, setShowEditModal] = useState(false);
   const [showChangePasswordModal, setChangePasswordModal] = useState(false);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [subConfirmOpen, setSubConfrimOpen] = useState(false);
   const [subscription, setSubscription] =
     useState<SubscriptionStatusData | null>(null);
