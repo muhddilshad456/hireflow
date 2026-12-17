@@ -168,11 +168,6 @@ export default function ProfilePage() {
     }
   };
 
-  const closePreview = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-  };
-
   const getProfile = async () => {
     try {
       const result = await getProfileApi();
