@@ -241,9 +241,8 @@ function UnverifiedOverlay({ onVerify }: { onVerify: () => void }) {
         </p>
         <ul className="text-left space-y-3 mb-7">
           {[
+            "Enter your company details.",
             "Upload company registration document",
-            "Confirm your business email domain",
-            "Accept platform terms of service",
           ].map((s) => (
             <li
               key={s}

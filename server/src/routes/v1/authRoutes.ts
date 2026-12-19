@@ -29,7 +29,6 @@ router.post(
 );
 router.post(
   "/login",
-  loginRateLimiter,
   validateDto(LoginDto),
   authController.login.bind(authController),
 );
