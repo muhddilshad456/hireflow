@@ -6,6 +6,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  UserIcon,
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -289,13 +290,32 @@ export function DocumentVerificationStage({ stage }: StageComponentProps) {
                 </div>
 
                 {/* candidate name + stage status */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-gray-900">
-                    {c.application?.userId?.name ?? "—"}
-                  </span>
+                {/* Candidate Details + Profile Picture */}
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-gray-900">
+                      {c.application?.userId?.name ?? "—"}
+                    </h3>
 
-                  <div className="flex items-center gap-2">
-                    <StatusBadge status={c.status} />
+                    <div className="mt-2">
+                      <StatusBadge status={c.status} />
+                    </div>
+                  </div>
+
+                  {/* Profile Picture */}
+                  <div className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-orange-100">
+                    {c.application?.userId?.profilePicture ? (
+                      <img
+                        src={c.application.userId.profilePicture}
+                        alt="Candidate profile"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <UserIcon
+                        className="h-8 w-8 text-gray-400"
+                        strokeWidth={1.5}
+                      />
+                    )}
                   </div>
                 </div>
 

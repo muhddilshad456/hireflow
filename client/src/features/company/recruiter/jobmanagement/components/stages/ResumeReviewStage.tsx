@@ -153,11 +153,28 @@ export function ResumeReviewStage({ stage }: StageComponentProps) {
                   )}
                 </div>
 
-                <div className="flex h-20 w-full items-center justify-center rounded-xl bg-orange-100 sm:h-20 sm:w-32">
-                  <UserIcon
-                    className="h-8 w-8 text-gray-400"
-                    strokeWidth={1.5}
-                  />
+                <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-xl bg-orange-100">
+                  {c.application?.userId?.profilePicture ? (
+                    <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-xl bg-orange-100 overflow-hidden">
+                      {c.application?.userId?.profilePicture ? (
+                        <img
+                          src={c.application.userId.profilePicture}
+                          alt="Candidate profile"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <UserIcon
+                          className="h-8 w-8 text-gray-400"
+                          strokeWidth={1.5}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <UserIcon
+                      className="h-8 w-8 text-gray-400"
+                      strokeWidth={1.5}
+                    />
+                  )}
                 </div>
               </div>
             </div>

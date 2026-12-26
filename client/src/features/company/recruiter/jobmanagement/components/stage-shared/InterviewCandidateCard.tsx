@@ -142,7 +142,9 @@ export const InterviewCandidateCard: React.FC<{
         />
         {body}
       </div>
-      <CandidateAvatarBlock />
+      <CandidateAvatarBlock
+        profilePicture={candidate.application?.userId?.profilePicture}
+      />
     </div>
   );
 };

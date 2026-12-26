@@ -28,7 +28,7 @@ export interface IUserProfile extends Document {
     graduationYear: number;
   }[];
 
-  experience: {
+  experience?: {
     _id: Types.ObjectId;
     title: string;
     company: string;
@@ -44,7 +44,7 @@ export interface IUserProfile extends Document {
     expectedSalary?: number;
   };
 
-  resumes: {
+  resumes?: {
     _id?: Types.ObjectId;
     url?: string;
     publicId?: string;
@@ -57,7 +57,7 @@ export interface IUserProfile extends Document {
     uploadedAt: Date;
   }[];
 
-  coverLetters: {
+  coverLetters?: {
     _id: Types.ObjectId;
     title: string;
     content: string;

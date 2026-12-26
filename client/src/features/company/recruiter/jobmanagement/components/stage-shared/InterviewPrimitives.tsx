@@ -24,23 +24,21 @@ export const PillButton: React.FC<{
 
 /* ---------------- Avatar block ---------------- */
 
-export const CandidateAvatarBlock: React.FC<{
-  avatarUrl?: string;
-  className?: string;
-}> = ({ avatarUrl, className = "h-20 w-32" }) => (
-  <div
-    className={`flex shrink-0 items-center justify-center rounded-xl bg-orange-100 ${className}`}
-    style={
-      avatarUrl
-        ? {
-            backgroundImage: `url(${avatarUrl})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-          }
-        : undefined
-    }
-  >
-    {!avatarUrl && (
+interface CandidateAvatarBlockProps {
+  profilePicture?: string;
+}
+
+export const CandidateAvatarBlock: React.FC<CandidateAvatarBlockProps> = ({
+  profilePicture,
+}) => (
+  <div className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-orange-100">
+    {profilePicture ? (
+      <img
+        src={profilePicture}
+        alt="Candidate profile"
+        className="h-full w-full object-cover"
+      />
+    ) : (
       <UserIcon className="h-8 w-8 text-gray-400" strokeWidth={1.5} />
     )}
   </div>

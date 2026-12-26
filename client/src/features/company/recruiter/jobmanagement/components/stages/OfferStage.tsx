@@ -1,6 +1,13 @@
 import { useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { CheckCircle2, FileText, Loader2, Upload, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  FileText,
+  Loader2,
+  Upload,
+  UserIcon,
+  XCircle,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import type { JobLayoutOutletContext } from "../../pages/JobDetailsLayout";
 import type { StageDetail } from "../StageRenderer";
@@ -183,12 +190,13 @@ export function OfferStage({ stage }: StageComponentProps) {
                 <ApplicationStatusBadge status={c.application.status} />
               </div>
 
-              {/* candidate name + offer status */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+              {/* Candidate details + profile picture */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-gray-900">
                     {name}
                   </h3>
+
                   <p className="mt-0.5 text-xs text-gray-500">
                     Applied{" "}
                     {c.application.appliedAt
@@ -197,9 +205,30 @@ export function OfferStage({ stage }: StageComponentProps) {
                         )
                       : "—"}
                   </p>
+
+                  <div className="mt-2">
+                    <OfferStatusBadge
+                      letterSent={hasLetter}
+                      response={response}
+                    />
+                  </div>
                 </div>
 
-                <OfferStatusBadge letterSent={hasLetter} response={response} />
+                {/* Profile picture */}
+                <div className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-orange-100">
+                  {c.application.userId?.profilePicture ? (
+                    <img
+                      src={c.application.userId.profilePicture}
+                      alt="Candidate profile"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon
+                      className="h-8 w-8 text-gray-400"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                </div>
               </div>
 
               {/* offer letter */}

@@ -393,7 +393,12 @@ export class JobApplicationStageRepository
       completedAt: 1,
       application: {
         _id: "$application._id",
-        userId: { _id: "$user._id", name: "$user.name", email: "$user.email" },
+        userId: {
+          _id: "$user._id",
+          name: "$user.name",
+          email: "$user.email",
+          profilePicture: "$user.profilePicture",
+        },
         resumeUrl: "$application.resumeUrl",
         resume: "$application.resume",
         coverLetter: "$application.coverLetter",

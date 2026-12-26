@@ -10,12 +10,7 @@ import { handleGoogleSignup } from "./Login";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-const FEATURE_TAGS: string[] = [
-  "✦ AI Screening",
-  "✦ Smart Pipelines",
-  "✦ Collaboration",
-  "✦ Analytics",
-];
+const FEATURE_TAGS: string[] = ["✦ AI Screening", "✦ Smart Pipelines"];
 const AVATAR_COLORS: string[] = ["#f87171", "#fb923c", "#fbbf24", "#34d399"];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INITIAL_FORM: FormState = {
@@ -307,10 +302,6 @@ function BrandingSection() {
               />
             ))}
           </div>
-          <p className="text-sm text-gray-500">
-            Trusted by <span className="font-bold text-gray-800">2,400+</span>{" "}
-            teams
-          </p>
         </div>
       </div>
     </div>

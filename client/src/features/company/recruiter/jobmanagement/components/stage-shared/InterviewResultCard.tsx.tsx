@@ -47,7 +47,9 @@ export const InterviewResultCard: React.FC<{
             </button>
           )}
         </div>
-        <CandidateAvatarBlock className="h-20 w-32" />
+        <CandidateAvatarBlock
+          profilePicture={candidate.application?.userId?.profilePicture}
+        />
       </div>
 
       {/* ---- Interviewer's own submission, read-only ---- */}

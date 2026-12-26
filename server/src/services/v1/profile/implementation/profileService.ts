@@ -84,8 +84,7 @@ export class ProfileService implements IProfileService {
       !!preference?.role?.trim() &&
       !!preference?.type &&
       !!preference?.location?.name?.trim() &&
-      !!preference?.workMode &&
-      profile.resumes.length > 0;
+      !!preference?.workMode;
 
     if (profile.profileCompleted !== isCompleted) {
       await this._userProfileRepository.findOneAndUpdate(

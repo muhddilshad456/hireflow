@@ -206,7 +206,7 @@ export default function Login() {
 
           {/* Login Button */}
           <PrimaryButton
-            text="Signup"
+            text="Sign in"
             loading={loading}
             disabled={loading}
             onClick={handleLogin}

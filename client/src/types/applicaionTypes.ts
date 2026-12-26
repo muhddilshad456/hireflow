@@ -39,6 +39,7 @@ export interface UserSummary {
   _id: string;
   name: string;
   email: string;
+  profilePicture?: string;
 }
 
 export interface ApplicationStageDetail {
