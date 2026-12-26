@@ -28,7 +28,7 @@ export interface IUserProfile extends Document {
     graduationYear: number;
   }[];
 
-  experience?: {
+  experience: {
     _id: Types.ObjectId;
     title: string;
     company: string;
@@ -44,7 +44,7 @@ export interface IUserProfile extends Document {
     expectedSalary?: number;
   };
 
-  resumes?: {
+  resumes: {
     _id?: Types.ObjectId;
     url?: string;
     publicId?: string;
@@ -57,7 +57,7 @@ export interface IUserProfile extends Document {
     uploadedAt: Date;
   }[];
 
-  coverLetters?: {
+  coverLetters: {
     _id: Types.ObjectId;
     title: string;
     content: string;
@@ -112,14 +112,17 @@ const userProfileSchema = new Schema<IUserProfile>(
       },
     ],
 
-    experience: [
-      {
-        title: { type: String },
-        company: { type: String },
-        years: { type: Number },
-        description: { type: String },
-      },
-    ],
+    experience: {
+      type: [
+        {
+          title: { type: String },
+          company: { type: String },
+          years: { type: Number },
+          description: { type: String },
+        },
+      ],
+      default: [],
+    },
 
     jobPreference: {
       role: { type: String },
@@ -137,31 +140,33 @@ const userProfileSchema = new Schema<IUserProfile>(
       expectedSalary: { type: Number },
     },
 
-    resumes: [
-      {
-        url: { type: String },
-        name: { type: String, required: true },
-        publicId: { type: String },
-        resourceType: { type: String, enum: ["image", "video", "raw"] },
-        format: { type: String },
-        deliveryType: { type: String, enum: ["upload", "authenticated"] },
-        title: {
-          type: String,
-          required: true,
-          trim: true,
+    resumes: {
+      type: [
+        {
+          url: { type: String },
+          name: { type: String, required: true },
+          publicId: { type: String },
+          resourceType: { type: String, enum: ["image", "video", "raw"] },
+          format: { type: String },
+          deliveryType: { type: String, enum: ["upload", "authenticated"] },
+          title: { type: String, required: true, trim: true },
+          isDefault: { type: Boolean, default: false },
+          uploadedAt: { type: Date, default: Date.now },
         },
-        isDefault: { type: Boolean, default: false },
-        uploadedAt: { type: Date, default: Date.now },
-      },
-    ],
+      ],
+      default: [],
+    },
 
-    coverLetters: [
-      {
-        title: { type: String, required: true },
-        content: { type: String, required: true },
-        createdAt: { type: Date, default: Date.now },
-      },
-    ],
+    coverLetters: {
+      type: [
+        {
+          title: { type: String, required: true },
+          content: { type: String, required: true },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
 
     profileCompleted: {
       type: Boolean,
